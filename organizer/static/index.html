@@ -116,6 +116,8 @@
   .song b { font-size: 15px; color: var(--ink); }
   .track { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .art { flex: none; width: 32px; height: 32px; object-fit: cover; background: var(--track); }
+  .track { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .art { flex: none; width: 32px; height: 32px; object-fit: cover; background: var(--track); }
   .stores { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; padding: 8px 0; }
   .stores details[open] { display: flex; flex-wrap: wrap; gap: 6px; }
   summary.sticker { list-style: none; cursor: pointer; }
@@ -563,7 +565,11 @@ function drawList() {
     if (check) row.dataset.check = "1";
     const song = el("div", "", {className: "song", title: `${track.title} — ${track.artist}`});
     song.append(...songText(track));
-    row.append(el("span", pad(track.position), {className: "number"}), song, stores(track),
+    const art = track.art_url?.startsWith("https://")
+      ? el("img", "", {className: "art", src: track.art_url, alt: "", loading: "lazy"}) : el("div", "", {className: "art"});
+    const cell = el("div", "", {className: "track"});
+    cell.append(art, song);
+    row.append(el("span", pad(track.position), {className: "number"}), cell, stores(track),
                slot(track, at(ready, track), check));
     return row;
   }));
