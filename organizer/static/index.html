@@ -94,7 +94,7 @@ function status(track, pending) {
     for (const [label, position] of [["Yes", track.position], ["No", null]]) {
       const button = el("button", label, {type: "button", id: label + track.position});
       button.setAttribute("aria-label", `${label}, for ${track.title}`);
-      button.onclick = () => confirmMatch(pending.upload_id, position);
+      button.onclick = () => confirmMatch({upload_id: pending.upload_id, position, title: track.title, artist: track.artist});
       cell.append(button);
     }
   } else {
@@ -139,9 +139,9 @@ async function refresh() {
   try { render(await api("/api/playlist")); } catch (error) { say(error.message); }
 }
 
-async function confirmMatch(upload_id, position) {
+async function confirmMatch(answer) {
   try {
-    const {result} = await api("/api/confirm", {method: "POST", body: JSON.stringify({upload_id, position})});
+    const {result} = await api("/api/confirm", {method: "POST", body: JSON.stringify(answer)});
     say({filed: "Added to the folder.", already: "That song is already in the folder.",
          rejected: "Left out. Your original file is untouched."}[result]);
   } catch (error) { say(error.message); }

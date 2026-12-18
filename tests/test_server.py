@@ -65,6 +65,17 @@ def post(app, path, payload):
     return call(app, "POST", path, json.dumps(payload), POST)
 
 
+def yes(app, uid, position=1, title="Song", artist="Band"):
+    return post(app, "/api/confirm",
+                {"upload_id": uid, "position": position, "title": title, "artist": artist})
+
+
+def reload_with(app, monkeypatch, *tracks):
+    sign_in(app, monkeypatch)
+    monkeypatch.setattr(spotify, "fetch_playlist", lambda t, pid: ("Mix", list(tracks), 0))
+    assert load(app, PID)[0] == 200
+
+
 def music(tmp_path):
     return [p.relative_to(tmp_path / "music").as_posix()
             for p in (tmp_path / "music").rglob("*") if p.is_file()]
@@ -121,8 +132,8 @@ def test_uncertain_upload_waits(start, tmp_path):
     assert music(tmp_path) == []
     state = call(app, "GET", "/api/playlist")[1]
     assert state["pending"][0]["upload_id"] == answer["upload_id"]
-    assert post(app, "/api/confirm", {"upload_id": answer["upload_id"], "position": 9})[0] == 400
-    assert post(app, "/api/confirm", {"upload_id": answer["upload_id"], "position": 1})[0] == 200
+    assert yes(app, answer["upload_id"], position=9)[0] == 409
+    assert yes(app, answer["upload_id"])[0] == 200
     assert music(tmp_path) == ["Mix/01 - Band - Song.mp3"]
 
 
@@ -133,7 +144,65 @@ def test_rejected_upload_is_discarded(start, tmp_path):
     assert post(app, "/api/confirm", {"upload_id": uid, "position": None})[0] == 200
     assert music(tmp_path) == []
     assert list((tmp_path / "data/uploads").iterdir()) == []
-    assert post(app, "/api/confirm", {"upload_id": uid, "position": 1})[0] == 404
+    assert yes(app, uid)[0] == 404
+
+
+LIVE = "Band%20-%20Song%20(Live).mp3"
+NEW = Track(1, "Other", "Band", "", None)
+MOVED = Track(2, "Song", "Band", "Album", None)
+
+
+def test_waiting_match_follows_its_song(start, tmp_path, monkeypatch):
+    save_state(tmp_path)
+    app = start()
+    uid = upload(app, LIVE)[1]["upload_id"]
+    reload_with(app, monkeypatch, NEW, MOVED)
+    assert call(app, "GET", "/api/playlist")[1]["pending"][0]["position"] == 2
+    # A tab from before the reload still shows position 1.
+    assert yes(app, uid)[0] == 409
+    assert music(tmp_path) == []
+    assert yes(app, uid, position=2)[0] == 200
+    assert music(tmp_path) == ["Mix/02 - Band - Song.mp3"]
+
+
+def test_waiting_match_dropped_with_its_song(start, tmp_path, monkeypatch):
+    save_state(tmp_path)
+    app = start()
+    uid = upload(app, LIVE)[1]["upload_id"]
+    reload_with(app, monkeypatch, NEW)
+    assert call(app, "GET", "/api/playlist")[1]["pending"] == []
+    assert list((tmp_path / "data/uploads").iterdir()) == []
+    assert yes(app, uid)[0] == 404
+
+
+@pytest.mark.parametrize("wrong", [{"title": "Other"}, {"artist": "Someone"}])
+def test_confirm_must_name_the_offered_song(start, tmp_path, wrong):
+    save_state(tmp_path)
+    app = start()
+    uid = upload(app, LIVE)[1]["upload_id"]
+    assert yes(app, uid, **wrong)[0] == 409
+    assert music(tmp_path) == []
+
+
+def test_switch_during_upload_keeps_target(start, tmp_path, monkeypatch):
+    save_state(tmp_path)
+    app = start()
+    conn = HTTPConnection("127.0.0.1", app.server_port, timeout=10)
+    conn.putrequest("POST", "/api/files?name=Band%20-%20Song.mp3")
+    conn.putheader("X-Organizer", "1")
+    conn.putheader("Content-Length", "8")
+    conn.endheaders(b"half")
+    for _ in range(500):
+        if list((tmp_path / "data/uploads").iterdir()):
+            break
+        time.sleep(0.01)
+    sign_in(app, monkeypatch)
+    monkeypatch.setattr(spotify, "fetch_playlist", lambda t, pid: ("Else", [NEW], 0))
+    assert load(app, OTHER)[0] == 200
+    conn.send(b"rest")
+    assert json.loads(conn.getresponse().read())["result"] == "filed"
+    conn.close()
+    assert music(tmp_path) == ["Mix/01 - Band - Song.mp3"]
 
 
 def sign_in(app, monkeypatch):

@@ -60,7 +60,7 @@ class App(ThreadingHTTPServer):
         self.uploads.mkdir(parents=True, exist_ok=True)
         self.lock = threading.Lock()
         self.token = self.client_id = self.login = None
-        self.pending = {}  # upload_id -> {pid, position, name, path}
+        self.pending = {}  # upload_id -> {pid, position, title, artist, name, path}
         self.current = self.load_state(self._read_current())
         self.stopped = threading.Event()
         threading.Thread(target=self._look_up, daemon=True).start()
@@ -90,6 +90,23 @@ class App(ThreadingHTTPServer):
         temp.write_text(json.dumps(state))
         temp.replace(self.data_dir / f"{state['id']}.json")
 
+    def state_for(self, pid: str) -> dict | None:
+        """The latest copy of a playlist, whether or not it is the one on screen."""
+        return self.current if self.current and self.current["id"] == pid else self.load_state(pid)
+
+    def move_pending(self, pid: str, rows: list[dict]) -> None:
+        """Waiting matches belong to a song, not a position: follow it, or drop them."""
+        for uid, p in list(self.pending.items()):
+            if p["pid"] != pid:
+                continue
+            found = [r["position"] for r in rows
+                     if (r["title"], r["artist"]) == (p["title"], p["artist"])]
+            if found:
+                p["position"] = min(found, key=lambda n: abs(n - p["position"]))
+            else:
+                p["path"].unlink(missing_ok=True)
+                del self.pending[uid]
+
     def folder_for(self, pid: str, name: str) -> str:
         taken = set()
         for path in self.data_dir.glob("*.json"):
@@ -115,6 +132,7 @@ class App(ThreadingHTTPServer):
         self.save_state(state)
         (self.data_dir / "current").write_text(pid)
         self.current = state
+        self.move_pending(pid, rows)
 
     def in_folder(self, state: dict, row: dict) -> bool:
         return files.is_filed(_track(row), self.music_dir / state["folder"], _width(state))
@@ -137,8 +155,7 @@ class App(ThreadingHTTPServer):
         dest = files.file_track(path, _track(row), self.music_dir / state["folder"], _width(state))
         return "filed" if dest else "already"
 
-    def match(self, path: Path, name: str) -> dict:
-        state = self.current
+    def match(self, state: dict, path: Path, name: str) -> dict:
         title, artist = files.read_tags(path, name)
         found = [(classify(title, artist, _track(row)), row) for row in state["tracks"]]
         exact = [row for kind, row in found if kind == "exact"]
@@ -154,6 +171,7 @@ class App(ThreadingHTTPServer):
         if self.in_folder(state, row):
             return {"result": "already", "position": row["position"]}
         self.pending[path.stem] = {"pid": state["id"], "position": row["position"],
+                                   "title": row["title"], "artist": row["artist"],
                                    "name": name, "path": path}
         return {"result": "check", "position": row["position"], "upload_id": path.stem}
 
@@ -329,7 +347,10 @@ class Handler(BaseHTTPRequestHandler):
             raise Fail(415, "Only MP3, M4A, FLAC and OGG files can be added.")
         if self.unread > LIMIT:
             raise Fail(413, "That file is over 200 MB.")
-        if not app.current:
+        # Fixed now, so loading another playlist mid-upload cannot change the target.
+        with app.lock:
+            pid = app.current["id"] if app.current else None
+        if not pid:
             raise Fail(409, "Load a playlist first.")
         path = app.uploads / (uuid.uuid4().hex + suffix)
         try:
@@ -340,7 +361,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.unread or not path.stat().st_size:
                 raise Fail(400, "The file arrived empty or incomplete.")
             with app.lock:
-                answer = app.match(path, name)
+                answer = app.match(app.state_for(pid), path, name)
         except BaseException:
             path.unlink(missing_ok=True)
             raise
@@ -358,11 +379,12 @@ class Handler(BaseHTTPRequestHandler):
                 raise Fail(404, "That file is no longer waiting. Add it again.")
             result = "rejected"
             if position is not None:
-                state = app.load_state(pending["pid"])
-                if app.current and app.current["id"] == pending["pid"]:
-                    state = app.current
-                if not state or position not in [t["position"] for t in state["tracks"]]:
-                    raise Fail(400, "That song is not in the playlist.")
+                # Only the song the user was shown; a tab from before a reload is refused.
+                if any(data.get(key) != pending[key] for key in ("position", "title", "artist")):
+                    raise Fail(409, "The playlist changed. Check the match again.")
+                state = app.state_for(pending["pid"])
+                if not state:
+                    raise Fail(409, "Load the playlist again, then add the file.")
                 result = app.file(state, position, pending["path"])
             del app.pending[uid]
             pending["path"].unlink(missing_ok=True)
