@@ -1,0 +1,391 @@
+"""The local web server: one page and a small JSON API on 127.0.0.1."""
+
+import json
+import re
+import secrets
+import shutil
+import threading
+import unicodedata
+import uuid
+import webbrowser
+from dataclasses import asdict
+from difflib import SequenceMatcher
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.parse import parse_qs, urlsplit
+from urllib.request import urlopen
+
+from organizer import files, spotify, store
+from organizer.match import Track, classify, normalize
+
+LIMIT = 200 * 1024 * 1024
+LOOKUP_EVERY = 3.0  # 20 iTunes lookups a minute
+LOOKUP_BACKOFF = 60.0
+PAGE = Path(__file__).parent / "static" / "index.html"
+CSP = ("default-src 'self'; img-src https:; script-src 'unsafe-inline'; "
+       "style-src 'unsafe-inline'; frame-ancestors 'none'")
+
+
+def fetch_json(url: str) -> dict:
+    with urlopen(url, timeout=20) as response:
+        return json.load(response)
+
+
+def _track(row: dict) -> Track:
+    return Track(row["position"], row["title"], row["artist"], row["album"], row["art_url"])
+
+
+def _width(state: dict) -> int:
+    return max(2, len(str(max((t["position"] for t in state["tracks"]), default=0))))
+
+
+def _folder_key(name: str) -> str:
+    # macOS treats names differing only in case or Unicode form as the same folder.
+    return unicodedata.normalize("NFD", name).casefold()
+
+
+class Fail(Exception):
+    def __init__(self, status: int, message: str):
+        self.status, self.message = status, message
+
+
+class App(ThreadingHTTPServer):
+    def __init__(self, data_dir: Path, music_dir: Path, port: int):
+        super().__init__(("127.0.0.1", port), Handler)  # first: a second copy stops here
+        self.data_dir, self.music_dir = data_dir, music_dir
+        self.uploads = data_dir / "uploads"
+        shutil.rmtree(self.uploads, ignore_errors=True)  # unanswered matches from last run
+        self.uploads.mkdir(parents=True, exist_ok=True)
+        self.lock = threading.Lock()
+        self.token = self.client_id = self.login = None
+        self.pending = {}  # upload_id -> {pid, position, name, path}
+        self.current = self.load_state(self._read_current())
+        self.stopped = threading.Event()
+        threading.Thread(target=self._look_up, daemon=True).start()
+
+    def server_close(self):
+        self.stopped.set()
+        super().server_close()
+
+    # Saved playlists. Callers hold self.lock.
+
+    def _read_current(self) -> str | None:
+        try:
+            return (self.data_dir / "current").read_text().strip()
+        except OSError:
+            return None
+
+    def load_state(self, pid: str | None) -> dict | None:
+        if not pid or not re.fullmatch(r"[A-Za-z0-9]{22}", pid):
+            return None
+        try:
+            return json.loads((self.data_dir / f"{pid}.json").read_text())
+        except (OSError, ValueError):
+            return None
+
+    def save_state(self, state: dict) -> None:
+        temp = self.data_dir / "state.tmp"
+        temp.write_text(json.dumps(state))
+        temp.replace(self.data_dir / f"{state['id']}.json")
+
+    def folder_for(self, pid: str, name: str) -> str:
+        taken = set()
+        for path in self.data_dir.glob("*.json"):
+            other = self.load_state(path.stem)
+            if other and path.stem != pid:
+                taken.add(_folder_key(other["folder"]))
+        folder = base = files.safe_name(name)
+        for length in (6, 22):
+            if _folder_key(folder) not in taken:
+                break
+            folder = f"{base} ({pid[:length]})"
+        return folder
+
+    def set_playlist(self, pid: str, name: str, tracks: list[Track], skipped: int) -> None:
+        old = self.load_state(pid) or {"tracks": []}
+        links = {(t["title"], t["artist"]): t["itunes"] for t in old["tracks"] if "itunes" in t}
+        rows = [asdict(t) for t in tracks]
+        for row in rows:
+            if (key := (row["title"], row["artist"])) in links:
+                row["itunes"] = links[key]
+        state = {"id": pid, "name": name, "skipped": skipped, "tracks": rows,
+                 "folder": old.get("folder") or self.folder_for(pid, name)}
+        self.save_state(state)
+        (self.data_dir / "current").write_text(pid)
+        self.current = state
+
+    def in_folder(self, state: dict, row: dict) -> bool:
+        return files.is_filed(_track(row), self.music_dir / state["folder"], _width(state))
+
+    def view(self) -> dict:
+        state = self.current
+        result = {"signed_in": bool(self.token), "playlist": None, "pending": []}
+        if state:
+            rows = [{**row, "in_folder": self.in_folder(state, row),
+                     "bandcamp": store.bandcamp_url(_track(row))} for row in state["tracks"]]
+            result["playlist"] = {**state, "tracks": rows,
+                                  "path": str(self.music_dir / state["folder"])}
+            result["pending"] = [
+                {"upload_id": uid, "position": p["position"], "name": p["name"]}
+                for uid, p in self.pending.items() if p["pid"] == state["id"]]
+        return result
+
+    def file(self, state: dict, position: int, path: Path) -> str:
+        row = next(t for t in state["tracks"] if t["position"] == position)
+        dest = files.file_track(path, _track(row), self.music_dir / state["folder"], _width(state))
+        return "filed" if dest else "already"
+
+    def match(self, path: Path, name: str) -> dict:
+        state = self.current
+        title, artist = files.read_tags(path, name)
+        found = [(classify(title, artist, _track(row)), row) for row in state["tracks"]]
+        exact = [row for kind, row in found if kind == "exact"]
+        if exact:
+            row = next((r for r in exact if not self.in_folder(state, r)), exact[0])
+            return {"result": self.file(state, row["position"], path), "position": row["position"]}
+        check = [row for kind, row in found if kind == "check"]
+        if not check:
+            return {"result": "none"}
+        row = max(check, key=lambda r: (
+            not self.in_folder(state, r),
+            SequenceMatcher(None, normalize(title), normalize(r["title"])).ratio()))
+        if self.in_folder(state, row):
+            return {"result": "already", "position": row["position"]}
+        self.pending[path.stem] = {"pid": state["id"], "position": row["position"],
+                                   "name": name, "path": path}
+        return {"result": "check", "position": row["position"], "upload_id": path.stem}
+
+    # Store links, one at a time in the background.
+
+    def _look_up(self) -> None:
+        failures = {}
+        delay = LOOKUP_EVERY
+        while not self.stopped.wait(delay):
+            delay = LOOKUP_EVERY
+            try:
+                with self.lock:
+                    state = self.current
+                    todo = [t for t in state["tracks"] if "itunes" not in t] if state else []
+                if not todo:
+                    continue
+                # Fewest failures first, so one bad song cannot hold up the rest.
+                row = min(todo, key=lambda t: failures.get((state["id"], t["position"]), 0))
+                key = (state["id"], row["position"])
+                try:
+                    url = store.itunes_url(_track(row), fetch_json)
+                except Exception as error:  # not saved: an error is not "no match"
+                    failures[key] = failures.get(key, 0) + 1
+                    if isinstance(error, HTTPError) and error.code in (403, 429):
+                        delay = LOOKUP_BACKOFF
+                    continue
+                with self.lock:
+                    # A reload during the lookup replaces the dict; that one is retried.
+                    if self.current is state:
+                        row["itunes"] = url
+                        self.save_state(state)
+            except Exception as error:  # the thread must outlive disk errors and the like
+                print(f"store lookup: {type(error).__name__}")
+
+
+class Handler(BaseHTTPRequestHandler):
+    server: App
+    timeout = 60
+
+    def log_message(self, *args):
+        pass  # request lines carry the sign-in code
+
+    def reply(self, status: int, body: bytes = b"", kind: str = "application/json", **headers):
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Security-Policy", CSP)
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cache-Control", "no-store")
+        for name, value in headers.items():
+            self.send_header(name, value)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def send_json(self, data: dict, status: int = 200):
+        self.reply(status, json.dumps(data).encode())
+
+    def redirect(self, url: str):
+        self.reply(HTTPStatus.FOUND, kind="text/plain", Location=url)
+
+    def handle_request(self, routes: dict):
+        url = urlsplit(self.path)
+        self.query = {k: v[0] for k, v in parse_qs(url.query).items()}
+        length = self.headers.get("Content-Length", "0")
+        self.unread = int(length) if length.isdecimal() else 0
+        try:
+            if self.headers.get("Host") != f"127.0.0.1:{self.server.server_port}":
+                raise Fail(403, f"Open http://127.0.0.1:{self.server.server_port}")
+            if self.command == "POST" and self.headers.get("X-Organizer") != "1":
+                raise Fail(403, "Request refused.")
+            if url.path not in routes:
+                raise Fail(404, "Not found.")
+            routes[url.path]()
+        except Fail as fail:
+            # Closing with the body unread can reset the connection before the reply arrives.
+            while 0 < self.unread <= LIMIT and (chunk := self.rfile.read(min(self.unread, 65536))):
+                self.unread -= len(chunk)
+            self.send_json({"error": fail.message}, fail.status)
+        except Exception as error:
+            print(f"{url.path}: {type(error).__name__}")
+            self.send_json({"error": "Something went wrong. Check the disk has space and "
+                                     "the music folder can be written to."}, 500)
+
+    def do_GET(self):
+        self.handle_request({"/": self.page, "/login": self.log_in, "/callback": self.callback,
+                             "/api/playlist": self.get_playlist})
+
+    def do_POST(self):
+        self.handle_request({"/api/playlist": self.load_playlist, "/api/files": self.add_file,
+                             "/api/confirm": self.confirm})
+
+    def page(self):
+        self.reply(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+
+    def log_in(self):
+        client_id = self.query.get("client_id", "").strip()
+        if self.headers.get("Sec-Fetch-Site") == "cross-site":
+            raise Fail(403, "Start signing in from the app's own page.")
+        if not re.fullmatch(r"[A-Za-z0-9]+", client_id):
+            return self.redirect("/#bad-client")
+        state, verifier = secrets.token_urlsafe(24), secrets.token_urlsafe(64)
+        self.server.login = (client_id, state, verifier)
+        self.redirect(spotify.auth_url(client_id, state, verifier))
+
+    def callback(self):
+        login = self.server.login
+        if not login or not secrets.compare_digest(
+                self.query.get("state", "").encode(), login[1].encode()):
+            raise Fail(400, "That sign-in link is out of date. Go back to the app and sign in again.")
+        self.server.login = None
+        client_id, _, verifier = login
+        try:
+            self.server.token = spotify.exchange_code(client_id, self.query["code"], verifier)
+        except (OSError, KeyError, ValueError):
+            return self.redirect("/#signin-failed")
+        self.redirect("/")
+
+    def get_playlist(self):
+        with self.server.lock:
+            view = self.server.view()
+        self.send_json(view)
+
+    def read_json(self) -> dict:
+        if self.unread > 10_000:
+            raise Fail(413, "Request too large.")
+        body = self.rfile.read(self.unread)
+        self.unread = 0
+        try:
+            data = json.loads(body)
+        except ValueError:
+            data = None
+        if not isinstance(data, dict):
+            raise Fail(400, "Request not understood.")
+        return data
+
+    def load_playlist(self):
+        link = self.read_json().get("link")
+        try:
+            pid = spotify.playlist_id(str(link))
+        except ValueError:
+            raise Fail(400, "That is not a Spotify playlist link. In Spotify, choose "
+                            "Share, then Copy link to playlist.")
+        app = self.server
+        if not app.token:
+            raise Fail(401, "Sign in with Spotify first.")
+        try:
+            name, tracks, skipped = spotify.fetch_playlist(app.token, pid)
+        except HTTPError as error:
+            if error.code == 401:
+                app.token = None
+                raise Fail(401, "Your Spotify sign-in expired. Sign in again.")
+            if error.code in (403, 404):
+                raise Fail(502, "Spotify would not open that playlist. It only shares "
+                                "playlists you own or collaborate on.")
+            raise Fail(502, f"Spotify returned an error ({error.code}). Try again shortly.")
+        except (OSError, ValueError):  # URLError is an OSError
+            raise Fail(502, "Could not reach Spotify. Check your connection and try again.")
+        except KeyError:
+            raise Fail(502, "Spotify did not send the song list. It only shares the songs "
+                            "of playlists you own or collaborate on.")
+        with app.lock:
+            app.set_playlist(pid, name, tracks, skipped)
+            view = app.view()
+        self.send_json(view)
+
+    def add_file(self):
+        app = self.server
+        name = self.query.get("name", "")
+        suffix = Path(name).suffix.lower()
+        if suffix not in files.AUDIO_SUFFIXES:
+            raise Fail(415, "Only MP3, M4A, FLAC and OGG files can be added.")
+        if self.unread > LIMIT:
+            raise Fail(413, "That file is over 200 MB.")
+        if not app.current:
+            raise Fail(409, "Load a playlist first.")
+        path = app.uploads / (uuid.uuid4().hex + suffix)
+        try:
+            with path.open("xb") as out:
+                while self.unread and (chunk := self.rfile.read(min(self.unread, 65536))):
+                    out.write(chunk)
+                    self.unread -= len(chunk)
+            if self.unread or not path.stat().st_size:
+                raise Fail(400, "The file arrived empty or incomplete.")
+            with app.lock:
+                answer = app.match(path, name)
+        except BaseException:
+            path.unlink(missing_ok=True)
+            raise
+        if answer["result"] != "check":
+            path.unlink()
+        self.send_json(answer)
+
+    def confirm(self):
+        data = self.read_json()
+        uid, position = data.get("upload_id"), data.get("position")
+        app = self.server
+        with app.lock:
+            pending = app.pending.get(uid) if isinstance(uid, str) else None
+            if not pending:
+                raise Fail(404, "That file is no longer waiting. Add it again.")
+            result = "rejected"
+            if position is not None:
+                state = app.load_state(pending["pid"])
+                if app.current and app.current["id"] == pending["pid"]:
+                    state = app.current
+                if not state or position not in [t["position"] for t in state["tracks"]]:
+                    raise Fail(400, "That song is not in the playlist.")
+                result = app.file(state, position, pending["path"])
+            del app.pending[uid]
+            pending["path"].unlink(missing_ok=True)
+        self.send_json({"result": result})
+
+
+def make_server(data_dir: Path, music_dir: Path, port: int = 8765) -> ThreadingHTTPServer:
+    return App(Path(data_dir), Path(music_dir), port)
+
+
+def main() -> None:
+    app = make_server(Path(__file__).parent.parent / "data",
+                      Path.home() / "Music" / "Playlist Organizer")
+    url = f"http://127.0.0.1:{app.server_port}"
+    print(f"Playlist Organizer is running at {url} (Ctrl+C to stop)")
+    webbrowser.open(url)
+    try:
+        app.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        app.server_close()
+
+
+if __name__ == "__main__":
+    main()

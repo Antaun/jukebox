@@ -1,0 +1,220 @@
+import json
+import threading
+import time
+from dataclasses import asdict
+from http.client import HTTPConnection
+from urllib.error import HTTPError, URLError
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+
+from organizer import server, spotify
+from organizer.match import Track
+
+PID, OTHER = "A" * 22, "B" * 22
+TRACK = Track(1, "Song", "Band", "Album", None)
+POST = {"X-Organizer": "1"}
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    monkeypatch.setattr(server, "fetch_json", lambda url: {"results": []})
+
+
+@pytest.fixture
+def start(tmp_path):
+    running = []
+
+    def start():
+        app = server.make_server(tmp_path / "data", tmp_path / "music", 0)
+        threading.Thread(target=app.serve_forever, daemon=True).start()
+        running.append(app)
+        return app
+
+    yield start
+    for app in running:
+        app.shutdown()
+        app.server_close()
+
+
+def call(app, method, path, body=None, headers=None):
+    conn = HTTPConnection("127.0.0.1", app.server_port, timeout=10)
+    conn.request(method, path, body, headers or {})
+    response = conn.getresponse()
+    data = response.read()
+    conn.close()
+    if response.getheader("Content-Type", "").startswith("application/json"):
+        data = json.loads(data)
+    return response.status, data, response.headers
+
+
+def save_state(tmp_path, tracks=(TRACK,)):
+    data = tmp_path / "data"
+    data.mkdir(exist_ok=True)
+    state = {"id": PID, "name": "Mix", "folder": "Mix", "skipped": 0,
+             "tracks": [asdict(t) for t in tracks]}
+    (data / f"{PID}.json").write_text(json.dumps(state))
+    (data / "current").write_text(PID)
+
+
+def upload(app, name, body=b"not really audio"):
+    return call(app, "POST", f"/api/files?name={name}", body, POST)
+
+
+def post(app, path, payload):
+    return call(app, "POST", path, json.dumps(payload), POST)
+
+
+def music(tmp_path):
+    return [p.relative_to(tmp_path / "music").as_posix()
+            for p in (tmp_path / "music").rglob("*") if p.is_file()]
+
+
+def load(app, pid):
+    return post(app, "/api/playlist", {"link": f"spotify:playlist:{pid}"})
+
+
+def test_foreign_host_rejected(start):
+    app = start()
+    for host in ("evil.com", f"localhost:{app.server_port}"):
+        assert call(app, "GET", "/api/playlist", headers={"Host": host})[0] == 403
+
+
+def test_page_served(start):
+    status, body, headers = call(start(), "GET", "/")
+    assert status == 200 and b"<html" in body
+    assert headers["X-Frame-Options"] == "DENY"
+
+
+def test_post_needs_app_header(start):
+    assert call(start(), "POST", "/api/playlist", "{}")[0] == 403
+
+
+def test_non_audio_rejected(start, tmp_path):
+    save_state(tmp_path)
+    assert upload(start(), "a.exe")[0] == 415
+
+
+def test_too_large_rejected(start, tmp_path, monkeypatch):
+    save_state(tmp_path)
+    monkeypatch.setattr(server, "LIMIT", 4)
+    assert upload(start(), "a.mp3")[0] == 413
+
+
+def test_exact_upload_filed_and_row_follows_disk(start, tmp_path):
+    save_state(tmp_path)
+    app = start()
+    assert upload(app, "Band%20-%20Song.mp3")[1]["result"] == "filed"
+    assert music(tmp_path) == ["Mix/01 - Band - Song.mp3"]
+    assert call(app, "GET", "/api/playlist")[1]["playlist"]["tracks"][0]["in_folder"]
+    assert upload(app, "Band%20-%20Song.mp3")[1]["result"] == "already"
+    (tmp_path / "music/Mix/01 - Band - Song.mp3").unlink()
+    assert not call(app, "GET", "/api/playlist")[1]["playlist"]["tracks"][0]["in_folder"]
+    assert list((tmp_path / "data/uploads").iterdir()) == []
+
+
+def test_uncertain_upload_waits(start, tmp_path):
+    save_state(tmp_path)
+    app = start()
+    answer = upload(app, "Band%20-%20Song%20(Live).mp3")[1]
+    assert answer["result"] == "check"
+    assert music(tmp_path) == []
+    state = call(app, "GET", "/api/playlist")[1]
+    assert state["pending"][0]["upload_id"] == answer["upload_id"]
+    assert post(app, "/api/confirm", {"upload_id": answer["upload_id"], "position": 9})[0] == 400
+    assert post(app, "/api/confirm", {"upload_id": answer["upload_id"], "position": 1})[0] == 200
+    assert music(tmp_path) == ["Mix/01 - Band - Song.mp3"]
+
+
+def test_rejected_upload_is_discarded(start, tmp_path):
+    save_state(tmp_path)
+    app = start()
+    uid = upload(app, "Band%20-%20Song%20(Live).mp3")[1]["upload_id"]
+    assert post(app, "/api/confirm", {"upload_id": uid, "position": None})[0] == 200
+    assert music(tmp_path) == []
+    assert list((tmp_path / "data/uploads").iterdir()) == []
+    assert post(app, "/api/confirm", {"upload_id": uid, "position": 1})[0] == 404
+
+
+def sign_in(app, monkeypatch):
+    monkeypatch.setattr(spotify, "exchange_code", lambda *a: "token")
+    location = call(app, "GET", "/login?client_id=abc123")[2]["Location"]
+    query = parse_qs(urlsplit(location).query)
+    return call(app, "GET", f"/callback?code=c&state={query['state'][0]}")
+
+
+def test_callback_checks_state(start, monkeypatch, capsys):
+    app = start()
+    monkeypatch.setattr(spotify, "exchange_code", lambda *a: "token")
+    call(app, "GET", "/login?client_id=abc123")
+    assert call(app, "GET", "/callback?code=SECRET&state=wrong")[0] == 400
+    assert not call(app, "GET", "/api/playlist")[1]["signed_in"]
+    assert sign_in(app, monkeypatch)[0] == 302
+    assert call(app, "GET", "/api/playlist")[1]["signed_in"]
+    assert "SECRET" not in "".join(capsys.readouterr())
+
+
+def test_verifier_length(start, monkeypatch):
+    seen = []
+    app = start()
+    monkeypatch.setattr(spotify, "exchange_code", lambda cid, code, v: seen.append(v) or "t")
+    location = call(app, "GET", "/login?client_id=abc123")[2]["Location"]
+    state = parse_qs(urlsplit(location).query)["state"][0]
+    call(app, "GET", f"/callback?code=c&state={state}")
+    assert 43 <= len(seen[0]) <= 128
+
+
+def test_same_name_playlists_get_own_folders(start, tmp_path, monkeypatch):
+    app = start()
+    sign_in(app, monkeypatch)
+    monkeypatch.setattr(spotify, "fetch_playlist", lambda t, pid: ("Mix", [TRACK], 0))
+    assert load(app, PID)[1]["playlist"]["folder"] == "Mix"
+    assert load(app, OTHER)[1]["playlist"]["folder"] == f"Mix ({OTHER[:6]})"
+    assert load(app, PID)[1]["playlist"]["folder"] == "Mix"
+    upload(app, "Band%20-%20Song.mp3")
+    assert music(tmp_path) == ["Mix/01 - Band - Song.mp3"]
+
+
+@pytest.mark.parametrize("error", [
+    HTTPError("u", 404, "no", None, None), URLError("down"), KeyError("items")])
+def test_spotify_errors_are_plain(start, monkeypatch, error):
+    app = start()
+    sign_in(app, monkeypatch)
+
+    def fail(*a):
+        raise error
+
+    monkeypatch.setattr(spotify, "fetch_playlist", fail)
+    status, body, _ = load(app, PID)
+    assert status == 502 and "Spotify" in body["error"]
+
+
+def test_lone_surrogate_does_not_break_state(start, tmp_path):
+    save_state(tmp_path, [Track(1, "Bad \ud800 name", "Band", "", None)])
+    status, body, _ = call(start(), "GET", "/api/playlist")
+    assert status == 200 and body["playlist"]["tracks"][0]["bandcamp"]
+
+
+def test_lookup_errors_are_retried_not_saved(start, tmp_path, monkeypatch):
+    save_state(tmp_path, [TRACK, Track(2, "Two", "Band", "", None)])
+    calls = []
+
+    def fetch(url):
+        calls.append(url)
+        if "Two" not in url and len(calls) < 4:
+            raise ValueError("garbled")
+        return {"results": [{"trackName": "Two", "artistName": "Band",
+                             "trackViewUrl": "https://itunes/two"}]}
+
+    monkeypatch.setattr(server, "fetch_json", fetch)
+    monkeypatch.setattr(server, "LOOKUP_EVERY", 0.01)
+    app = start()
+    for _ in range(200):
+        tracks = call(app, "GET", "/api/playlist")[1]["playlist"]["tracks"]
+        if all("itunes" in t for t in tracks):
+            break
+        time.sleep(0.01)
+    # The failing first song did not block the second, and was not saved as "no match".
+    assert "Two" in calls[1]
+    assert [t["itunes"] for t in tracks] == [None, "https://itunes/two"]
+    assert len(calls) >= 4

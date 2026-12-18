@@ -22,13 +22,15 @@ def safe_name(text: str) -> str:
     return text.encode()[:100].decode(errors="ignore").rstrip() or "untitled"
 
 
-def read_tags(path: Path) -> tuple[str, str]:
+def read_tags(path: Path, name: str | None = None) -> tuple[str, str]:
+    """Title and artist from the tags, else from the file name (`name` if stored under another)."""
     try:
         tags = mutagen.File(path, easy=True) or {}
     except Exception:  # damaged files raise many types; the name still works
         tags = {}
-    parts = _TRACK_NUMBER.sub("", path.stem).split(" - ", 1)
-    artist, title = parts if len(parts) == 2 else ("", path.stem)
+    stem = Path(name or path).stem
+    parts = _TRACK_NUMBER.sub("", stem).split(" - ", 1)
+    artist, title = parts if len(parts) == 2 else ("", stem)
     return (tags.get("title") or [title])[0], (tags.get("artist") or [artist])[0]
 
 
@@ -46,11 +48,20 @@ def _tag(path: Path, track: Track) -> None:
     audio.save()
 
 
+def _track_name(track: Track, width: int) -> str:
+    return f"{track.position:0{width}d} - {safe_name(track.artist)} - {safe_name(track.title)}"
+
+
+def is_filed(track: Track, folder: Path, width: int = 2) -> bool:
+    name = _track_name(track, width)
+    return any((folder / (name + suffix)).is_file() for suffix in AUDIO_SUFFIXES)
+
+
 def file_track(src: Path, track: Track, folder: Path, width: int = 2) -> Path | None:
-    name = f"{track.position:0{width}d} - {safe_name(track.artist)} - {safe_name(track.title)}"
+    name = _track_name(track, width)
     dest = folder / (name + src.suffix.lower())
     folder.mkdir(parents=True, exist_ok=True)
-    if any((folder / (name + suffix)).exists() for suffix in AUDIO_SUFFIXES):
+    if is_filed(track, folder, width):
         return None
     with src.open("rb") as source:
         try:

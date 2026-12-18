@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Playlist Organizer</title>
+<style>
+  :root { color-scheme: light dark; --line: light-dark(#e3e3e8, #34343c); --soft: light-dark(#f6f6f8, #1f1f25);
+          --muted: light-dark(#5d5d68, #a5a5b0); --accent: light-dark(#4338ca, #a5b4fc); }
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 46rem; margin: 0 auto; padding: 2rem 1rem; }
+  h1 { font-size: 1.5rem; } h2 { font-size: 1.2rem; margin-bottom: 0; }
+  [hidden] { display: none !important; }
+  form { display: flex; gap: .5rem; margin: .75rem 0; }
+  input[type=text] { flex: 1; min-width: 0; }
+  input, button { font: inherit; padding: .5rem .8rem; border: 1px solid var(--line); border-radius: .5rem; }
+  button { background: var(--soft); color: inherit; cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  a { color: var(--accent); }
+  .muted { color: var(--muted); margin: 0; overflow-wrap: anywhere; }
+  #message { min-height: 1.5rem; margin: .5rem 0; white-space: pre-line; }
+  ol { list-style: none; padding: 0; }
+  li { display: grid; grid-template-columns: 2rem 3rem 1fr auto; gap: .75rem; align-items: center;
+       padding: .5rem 0; border-bottom: 1px solid var(--line); }
+  li img, .noart { width: 3rem; height: 3rem; border-radius: .25rem; background: var(--soft); }
+  .song { min-width: 0; overflow-wrap: anywhere; }
+  .status { text-align: right; }
+  .status button { padding: .2rem .7rem; margin-left: .35rem; }
+  #drop { border: 2px dashed var(--line); border-radius: .75rem; padding: 2rem 1rem; text-align: center; }
+  #drop.over { border-color: var(--accent); background: var(--soft); }
+  @media (max-width: 34rem) { li { grid-template-columns: 2rem 3rem 1fr; } .status { grid-column: 3; text-align: left; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Playlist Organizer</h1>
+
+  <form id="signin" action="/login">
+    <label for="client">Spotify client ID</label>
+    <input type="text" id="client" name="client_id" required pattern="[A-Za-z0-9]+" autocomplete="off">
+    <button>Sign in</button>
+  </form>
+  <p id="signedin" class="muted" hidden>Signed in to Spotify.</p>
+
+  <form id="load">
+    <input type="text" id="link" aria-label="Spotify playlist link" placeholder="Paste a playlist link" required>
+    <button id="loadbutton">Load</button>
+  </form>
+
+  <p id="message" role="status"></p>
+
+  <section id="playlist" hidden>
+    <h2 id="name"></h2>
+    <p id="summary" class="muted"></p>
+    <p id="path" class="muted"></p>
+    <ol id="tracks"></ol>
+    <div id="drop">
+      <p>Drop your audio files here</p>
+      <button type="button" id="pick">Choose files</button>
+      <input type="file" id="picker" multiple accept=".mp3,.m4a,.flac,.ogg" hidden>
+    </div>
+  </section>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let shown = "", timer;
+
+// Song and playlist names are untrusted: they only ever reach the page as text.
+function el(tag, text, props) {
+  const node = document.createElement(tag);
+  if (text) node.textContent = text;
+  return Object.assign(node, props);
+}
+const say = text => { $("message").textContent = text; };
+
+async function api(path, options = {}) {
+  let response;
+  try {
+    response = await fetch(path, {...options, headers: {"X-Organizer": "1"}});
+  } catch {
+    throw new Error("The app is not responding. Check it is still running.");
+  }
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error);
+  return data;
+}
+
+function status(track, pending) {
+  const cell = el("div", "", {className: "status"});
+  if (track.in_folder) {
+    cell.append("✓ In folder");
+  } else if (pending) {
+    cell.append(el("div", "Check this match: " + pending.name));
+    for (const [label, position] of [["Yes", track.position], ["No", null]]) {
+      const button = el("button", label, {type: "button", id: label + track.position});
+      button.setAttribute("aria-label", `${label}, for ${track.title}`);
+      button.onclick = () => confirmMatch(pending.upload_id, position);
+      cell.append(button);
+    }
+  } else {
+    cell.append("Buy: ");
+    if (track.itunes) cell.append(el("a", "iTunes", {href: track.itunes, target: "_blank", rel: "noreferrer", id: "i" + track.position}), " · ");
+    cell.append(el("a", "Bandcamp", {href: track.bandcamp, target: "_blank", rel: "noreferrer", id: "b" + track.position}));
+  }
+  return cell;
+}
+
+function render(state) {
+  $("signin").hidden = state.signed_in;
+  $("signedin").hidden = !state.signed_in;
+  const playlist = state.playlist;
+  $("playlist").hidden = !playlist;
+  clearTimeout(timer);
+  // Keep polling while store links are still arriving.
+  if (playlist && playlist.tracks.some(t => !("itunes" in t))) timer = setTimeout(refresh, 3000);
+  const next = JSON.stringify(playlist && [playlist, state.pending]);
+  if (!playlist || next === shown) return;
+  shown = next;
+  const focused = document.activeElement.id;
+  $("name").textContent = playlist.name;
+  const songs = playlist.tracks.length, have = playlist.tracks.filter(t => t.in_folder).length;
+  $("summary").textContent = `${songs} songs · ${have} in folder` +
+    (playlist.skipped ? ` · ${playlist.skipped} skipped (local files, podcasts or removed songs)` : "");
+  $("path").textContent = playlist.path;
+  $("tracks").replaceChildren(...playlist.tracks.map(track => {
+    const row = el("li");
+    const art = track.art_url && track.art_url.startsWith("https://")
+      ? el("img", "", {src: track.art_url, alt: "", loading: "lazy"}) : el("div", "", {className: "noart"});
+    const song = el("div", "", {className: "song"});
+    song.append(el("div", track.title), el("div", track.artist, {className: "muted"}));
+    row.append(el("span", String(track.position), {className: "muted"}), art, song,
+               status(track, state.pending.find(p => p.position === track.position)));
+    return row;
+  }));
+  if (focused) $(focused)?.focus();
+}
+
+async function refresh() {
+  try { render(await api("/api/playlist")); } catch (error) { say(error.message); }
+}
+
+async function confirmMatch(upload_id, position) {
+  try {
+    const {result} = await api("/api/confirm", {method: "POST", body: JSON.stringify({upload_id, position})});
+    say({filed: "Added to the folder.", already: "That song is already in the folder.",
+         rejected: "Left out. Your original file is untouched."}[result]);
+  } catch (error) { say(error.message); }
+  await refresh();
+}
+
+async function addFiles(list) {
+  const notes = [];
+  for (const file of list) {
+    say(`Adding ${file.name}…`);
+    try {
+      if (file.size > 200 * 1024 * 1024) throw new Error("That file is over 200 MB.");
+      const {result} = await api("/api/files?name=" + encodeURIComponent(file.name), {method: "POST", body: file});
+      notes.push(`${file.name}: ` + {filed: "added to the folder", already: "already in the folder",
+        check: "check the match in the list", none: "no matching song in this playlist"}[result]);
+    } catch (error) {
+      notes.push(`${file.name}: ${error.message}`);
+    }
+    await refresh();
+  }
+  say(notes.join("\n"));
+}
+
+$("client").value = localStorage.getItem("client_id") || "";
+$("signin").onsubmit = () => localStorage.setItem("client_id", $("client").value.trim());
+
+$("load").onsubmit = async event => {
+  event.preventDefault();
+  $("loadbutton").disabled = true;
+  say("Loading…");
+  try {
+    render(await api("/api/playlist", {method: "POST", body: JSON.stringify({link: $("link").value})}));
+    say("");
+  } catch (error) {
+    say(error.message);
+    await refresh();
+  }
+  $("loadbutton").disabled = false;
+};
+
+$("pick").onclick = () => $("picker").click();
+$("picker").onchange = async () => { await addFiles([...$("picker").files]); $("picker").value = ""; };
+// Catch drops anywhere, so a near miss does not make the browser open the file.
+addEventListener("dragover", e => { e.preventDefault(); $("drop").classList.add("over"); });
+addEventListener("dragleave", e => { if (!e.relatedTarget) $("drop").classList.remove("over"); });
+addEventListener("drop", e => {
+  e.preventDefault();
+  $("drop").classList.remove("over");
+  if (!$("playlist").hidden) addFiles([...e.dataTransfer.files]);
+});
+
+say({"#bad-client": "That client ID does not look right. Copy it from your Spotify developer app.",
+     "#signin-failed": "Spotify sign-in did not finish. Check the client ID and redirect URI, then try again."}[location.hash] || "");
+refresh();
+</script>
+</body>
+</html>
