@@ -338,3 +338,13 @@ def test_old_python_gets_a_plain_message(monkeypatch):
     monkeypatch.setattr(sys, "version_info", (3, 10, 0))
     with pytest.raises(SystemExit, match=r"3\.11 or newer"):
         runpy.run_path(organizer.__file__)
+
+
+def test_close_clears_the_screen_and_stays_cleared_after_restart(start, tmp_path):
+    save_state(tmp_path)
+    app = start()
+    assert call(app, "POST", "/api/close")[0] == 403  # needs the app's header
+    status, view, _ = post(app, "/api/close", {})
+    assert status == 200 and view["playlist"] is None
+    assert (tmp_path / "data" / f"{PID}.json").exists()  # saved playlist is kept
+    assert call(start(), "GET", "/api/playlist")[1]["playlist"] is None

@@ -273,7 +273,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         self.handle_request({"/api/playlist": self.load_playlist, "/api/files": self.add_file,
-                             "/api/confirm": self.confirm})
+                             "/api/confirm": self.confirm, "/api/close": self.close_playlist})
 
     def page(self):
         self.reply(200, PAGE.read_bytes(), "text/html; charset=utf-8")
@@ -348,6 +348,15 @@ class Handler(BaseHTTPRequestHandler):
                             "owner's sign-in.")
         with app.lock:
             app.set_playlist(pid, name, tracks, skipped)
+            view = app.view()
+        self.send_json(view)
+
+    def close_playlist(self):
+        """Back to the start screen. Saved playlists and copied files stay."""
+        app = self.server
+        with app.lock:
+            (app.data_dir / "current").unlink(missing_ok=True)
+            app.current = None
             view = app.view()
         self.send_json(view)
 

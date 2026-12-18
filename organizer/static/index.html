@@ -72,7 +72,10 @@
 <body>
 <header>
   <h1>Playlist Organizer</h1>
-  <span id="signedin" hidden>● Connected to Spotify</span>
+  <div class="row">
+    <span id="signedin" hidden>● Connected to Spotify</span>
+    <button type="button" id="home" hidden>Home</button>
+  </div>
 </header>
 
 <main>
@@ -197,7 +200,8 @@ function render(state) {
   $("signin").hidden = state.signed_in;
   $("signedin").hidden = !state.signed_in;
   const playlist = state.playlist;
-  $("playlist").hidden = !playlist;
+  $("playlist").hidden = $("home").hidden = !playlist;
+  if (!playlist) shown = shownId = "";
   clearTimeout(timer);
   // Keep polling while store links are still arriving.
   if (playlist && playlist.tracks.some(t => !("itunes" in t))) timer = setTimeout(refresh, 3000);
@@ -276,6 +280,14 @@ $("copy").onclick = async () => {
   }
 };
 $("dismiss").onclick = () => say("");
+$("home").onclick = async () => {
+  try {
+    render(await api("/api/close", {method: "POST"}));
+    $("link").value = "";
+    say("");
+    scrollTo(0, 0);
+  } catch (error) { say(error.message); }
+};
 
 $("load").onsubmit = async event => {
   event.preventDefault();
