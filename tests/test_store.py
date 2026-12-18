@@ -42,3 +42,13 @@ def test_only_https_links(url):
 def test_incomplete_results_are_skipped():
     assert itunes_url(T, lambda u: {}) is None
     assert itunes_url(T, lambda u: {"results": [{}, {"trackName": "Song & Dance"}]}) is None
+
+
+def test_search_links_carry_artist_and_title():
+    from organizer import store
+    from organizer.match import Track
+
+    track = Track(1, "A&B #1", "Band", "", None)
+    assert store.beatport_url(track) == "https://www.beatport.com/search?q=Band+A%26B+%231"
+    assert store.qobuz_url(track) == "https://www.qobuz.com/us-en/search?q=Band+A%26B+%231"
+    assert store.amazon_url(track) == "https://www.amazon.com/s?k=Band+A%26B+%231&i=digital-music"

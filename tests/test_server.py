@@ -75,6 +75,16 @@ def yes(app, uid, position=1, title="Song", artist="Band"):
                 {"upload_id": uid, "position": position, "title": title, "artist": artist})
 
 
+def sort(app, uid):
+    return post(app, "/api/file", {"upload_id": uid})
+
+
+def add_and_sort(app, name):
+    answer = upload(app, name)[1]
+    assert answer["result"] == "matched"
+    assert sort(app, answer["upload_id"])[1]["result"] == "filed"
+
+
 def reload_with(app, monkeypatch, *tracks):
     sign_in(app, monkeypatch)
     monkeypatch.setattr(spotify, "fetch_playlist", lambda t, pid: ("Mix", list(tracks), 0))
@@ -120,7 +130,11 @@ def test_too_large_rejected(start, tmp_path, monkeypatch):
 def test_exact_upload_filed_and_row_follows_disk(start, tmp_path):
     save_state(tmp_path)
     app = start()
-    assert upload(app, "Band%20-%20Song.mp3")[1]["result"] == "filed"
+    answer = upload(app, "Band%20-%20Song.mp3")[1]
+    assert answer["result"] == "matched"
+    assert music(tmp_path) == []  # nothing is copied until Sort
+    assert upload(app, "Band%20-%20Song.mp3")[1]["result"] == "already"
+    assert sort(app, answer["upload_id"])[1] == {"result": "filed", "file": "01 - Band - Song.mp3"}
     assert music(tmp_path) == ["Mix/01 - Band - Song.mp3"]
     assert call(app, "GET", "/api/playlist")[1]["playlist"]["tracks"][0]["in_folder"]
     assert upload(app, "Band%20-%20Song.mp3")[1]["result"] == "already"
@@ -138,7 +152,10 @@ def test_uncertain_upload_waits(start, tmp_path):
     state = call(app, "GET", "/api/playlist")[1]
     assert state["pending"][0]["upload_id"] == answer["upload_id"]
     assert yes(app, answer["upload_id"], position=9)[0] == 409
+    assert sort(app, answer["upload_id"])[0] == 409  # not accepted yet
     assert yes(app, answer["upload_id"])[0] == 200
+    assert music(tmp_path) == []
+    assert sort(app, answer["upload_id"])[0] == 200
     assert music(tmp_path) == ["Mix/01 - Band - Song.mp3"]
 
 
@@ -167,17 +184,19 @@ def test_waiting_match_follows_its_song(start, tmp_path, monkeypatch):
     assert yes(app, uid)[0] == 409
     assert music(tmp_path) == []
     assert yes(app, uid, position=2)[0] == 200
+    assert sort(app, uid)[0] == 200
     assert music(tmp_path) == ["Mix/02 - Band - Song.mp3"]
 
 
-def test_waiting_match_dropped_with_its_song(start, tmp_path, monkeypatch):
+def test_waiting_match_loses_its_place_with_its_song(start, tmp_path, monkeypatch):
     save_state(tmp_path)
     app = start()
     uid = upload(app, LIVE)[1]["upload_id"]
     reload_with(app, monkeypatch, NEW)
-    assert call(app, "GET", "/api/playlist")[1]["pending"] == []
-    assert list((tmp_path / "data/uploads").iterdir()) == []
-    assert yes(app, uid)[0] == 404
+    waiting = call(app, "GET", "/api/playlist")[1]["pending"][0]
+    assert waiting["position"] is None and waiting["status"] == "none"
+    assert yes(app, uid)[0] == 409  # position 1 is another song now
+    assert music(tmp_path) == []
 
 
 @pytest.mark.parametrize("wrong", [{"title": "Other"}, {"artist": "Someone"}])
@@ -205,8 +224,10 @@ def test_switch_during_upload_keeps_target(start, tmp_path, monkeypatch):
     monkeypatch.setattr(spotify, "fetch_playlist", lambda t, pid: ("Else", [NEW], 0))
     assert load(app, OTHER)[0] == 200
     conn.send(b"rest")
-    assert json.loads(conn.getresponse().read())["result"] == "filed"
+    assert json.loads(conn.getresponse().read())["result"] == "matched"
     conn.close()
+    uid = next((tmp_path / "data/uploads").iterdir()).stem
+    assert sort(app, uid)[0] == 200
     assert music(tmp_path) == ["Mix/01 - Band - Song.mp3"]
 
 
@@ -245,7 +266,7 @@ def test_same_name_playlists_get_own_folders(start, tmp_path, monkeypatch):
     assert load(app, PID)[1]["playlist"]["folder"] == "Mix"
     assert load(app, OTHER)[1]["playlist"]["folder"] == f"Mix ({OTHER[:6]})"
     assert load(app, PID)[1]["playlist"]["folder"] == "Mix"
-    upload(app, "Band%20-%20Song.mp3")
+    add_and_sort(app, "Band%20-%20Song.mp3")
     assert music(tmp_path) == ["Mix/01 - Band - Song.mp3"]
 
 
@@ -298,10 +319,10 @@ def test_lookup_errors_are_retried_not_saved(start, tmp_path, monkeypatch):
 def test_number_width_is_kept_when_the_playlist_grows(start, tmp_path, monkeypatch):
     save_state(tmp_path)  # saved before widths were stored
     app = start()
-    upload(app, "Band%20-%20Song.mp3")
+    add_and_sort(app, "Band%20-%20Song.mp3")
     reload_with(app, monkeypatch, TRACK, Track(100, "Other", "Band", "", None))
     assert call(app, "GET", "/api/playlist")[1]["playlist"]["tracks"][0]["in_folder"]
-    upload(app, "Band%20-%20Other.mp3")
+    add_and_sort(app, "Band%20-%20Other.mp3")
     assert "Mix/100 - Band - Other.mp3" in music(tmp_path)
 
 
@@ -311,6 +332,7 @@ def test_confirmed_song_drops_its_other_waiting_files(start, tmp_path):
     first = upload(app, LIVE)[1]["upload_id"]
     second = upload(app, LIVE)[1]["upload_id"]
     assert yes(app, first)[0] == 200
+    assert sort(app, first)[0] == 200
     assert call(app, "GET", "/api/playlist")[1]["pending"] == []
     assert list((tmp_path / "data/uploads").iterdir()) == []
     assert yes(app, second)[0] == 404
@@ -355,7 +377,10 @@ def test_saved_playlists_are_listed_and_can_be_reopened(start, tmp_path):
     app = start()
     upload(app, "Band%20-%20Song.mp3")
     view = call(app, "GET", "/api/playlist")[1]
-    assert view["playlists"] == [{"id": PID, "name": "Mix", "have": 1, "total": 1}]
+    assert view["playlists"] == [{"id": PID, "name": "Mix", "have": 1, "filed": 0, "total": 1}]
+    assert sort(app, view["pending"][0]["upload_id"])[0] == 200
+    view = call(app, "GET", "/api/playlist")[1]
+    assert view["playlists"][0]["filed"] == 1
     assert view["playlist"]["tracks"][0]["file"] == "01 - Band - Song.mp3"
     post(app, "/api/close", {})
     assert post(app, "/api/open", {"id": OTHER})[0] == 404
@@ -368,3 +393,27 @@ def test_bundled_fonts_are_served_and_nothing_else(start):
     status, body, headers = call(app, "GET", "/fonts/dm-mono-latin-400-normal.woff2")
     assert status == 200 and body[:4] == b"wOF2" and headers["Content-Type"] == "font/woff2"
     assert call(app, "GET", "/fonts/../server.py")[0] == 404
+
+
+def test_unmatched_file_can_be_given_a_song_and_replaces_the_earlier_one(start, tmp_path):
+    save_state(tmp_path)
+    app = start()
+    first = upload(app, "Band%20-%20Song.mp3")[1]["upload_id"]
+    other = upload(app, "mystery.mp3")[1]
+    assert other["result"] == "none"
+    assert yes(app, other["upload_id"])[0] == 200
+    waiting = {p["upload_id"]: p for p in call(app, "GET", "/api/playlist")[1]["pending"]}
+    assert waiting[other["upload_id"]]["status"] == "matched"
+    assert waiting[first]["status"] == "none"  # one file per song
+    assert sort(app, first)[0] == 409
+
+
+def test_open_folder_opens_only_the_playlist_folder(start, tmp_path, monkeypatch):
+    save_state(tmp_path)
+    opened = []
+    monkeypatch.setattr(server, "open_folder", opened.append)
+    app = start()
+    assert post(app, "/api/open-folder", {})[0] == 404  # nothing filed yet
+    add_and_sort(app, "Band%20-%20Song.mp3")
+    assert post(app, "/api/open-folder", {"path": "/etc"})[0] == 200
+    assert opened == [tmp_path / "music" / "Mix"]

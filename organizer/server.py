@@ -5,6 +5,7 @@ import json
 import re
 import secrets
 import shutil
+import subprocess
 import sys
 import threading
 import unicodedata
@@ -50,6 +51,18 @@ def _folder_key(name: str) -> str:
     return unicodedata.normalize("NFD", name).casefold()
 
 
+def open_folder(path: Path) -> None:
+    subprocess.run(["open", str(path)], check=True)
+
+
+def _confidence(kind: str, title: str, artist: str, track: Track) -> int:
+    """How alike the names are, kept inside the band classify() already chose."""
+    alike = sum(SequenceMatcher(None, normalize(a), normalize(b)).ratio()
+                for a, b in ((title, track.title), (artist, track.artist))) / 2
+    low, high = {"exact": (90, 100), "check": (60, 89)}[kind]
+    return min(high, max(low, round(alike * 100)))
+
+
 class Fail(Exception):
     def __init__(self, status: int, message: str):
         self.status, self.message = status, message
@@ -65,7 +78,9 @@ class App(ThreadingHTTPServer):
         self.uploads.mkdir(parents=True, exist_ok=True)
         self.lock = threading.Lock()
         self.token = self.client_id = self.login = None
-        self.pending = {}  # upload_id -> {pid, position, title, artist, name, path}
+        # Dropped files waiting for Sort:
+        # upload_id -> {pid, position, title, artist, status, confidence, name, path}
+        self.pending = {}
         self.current = self.load_state(self._read_current())
         threading.Thread(target=self._look_up, daemon=True).start()
 
@@ -99,17 +114,16 @@ class App(ThreadingHTTPServer):
         return self.current if self.current and self.current["id"] == pid else self.load_state(pid)
 
     def move_pending(self, pid: str, rows: list[dict]) -> None:
-        """Waiting matches belong to a song, not a position: follow it, or drop them."""
-        for uid, p in list(self.pending.items()):
-            if p["pid"] != pid:
+        """A waiting file belongs to a song, not a position: follow it, or unmatch it."""
+        for p in self.pending.values():
+            if p["pid"] != pid or p["position"] is None:
                 continue
             found = [r["position"] for r in rows
                      if (r["title"], r["artist"]) == (p["title"], p["artist"])]
             if found:
                 p["position"] = min(found, key=lambda n: abs(n - p["position"]))
             else:
-                p["path"].unlink(missing_ok=True)
-                del self.pending[uid]
+                p.update(position=None, status="none", confidence=None)
 
     def folder_for(self, pid: str, name: str) -> str:
         taken = set()
@@ -143,12 +157,21 @@ class App(ThreadingHTTPServer):
     def in_folder(self, state: dict, row: dict) -> bool:
         return files.is_filed(_track(row), self.music_dir / state["folder"], _width(state))
 
+    def ready(self, pid: str) -> set[int]:
+        """Positions that already have a file waiting for Sort."""
+        return {p["position"] for p in self.pending.values()
+                if p["pid"] == pid and p["status"] == "matched"}
+
     def playlists(self) -> list[dict]:
         # shortcut: checks every saved song on each call; cache the counts past a few dozen playlists.
         saved = filter(None, (self.state_for(p.stem) for p in self.data_dir.glob("*.json")))
-        return sorted(({"id": s["id"], "name": s["name"], "total": len(s["tracks"]),
-                        "have": sum(self.in_folder(s, row) for row in s["tracks"])}
-                       for s in saved), key=lambda s: s["name"].casefold())
+        found = []
+        for s in saved:
+            ready = self.ready(s["id"])
+            filed = {row["position"] for row in s["tracks"] if self.in_folder(s, row)}
+            found.append({"id": s["id"], "name": s["name"], "total": len(s["tracks"]),
+                          "have": len(filed | ready), "filed": len(filed)})
+        return sorted(found, key=lambda s: s["name"].casefold())
 
     def view(self) -> dict:
         state = self.current
@@ -158,7 +181,10 @@ class App(ThreadingHTTPServer):
             folder, width = self.music_dir / state["folder"], _width(state)
             rows = [{**row, "file": files.filed_name(_track(row), folder, width),
                      "in_folder": self.in_folder(state, row),
-                     "bandcamp": store.bandcamp_url(_track(row))} for row in state["tracks"]]
+                     "bandcamp": store.bandcamp_url(_track(row)),
+                     "beatport": store.beatport_url(_track(row)),
+                     "qobuz": store.qobuz_url(_track(row)),
+                     "amazon": store.amazon_url(_track(row))} for row in state["tracks"]]
             for uid, p in list(self.pending.items()):
                 if p["pid"] == state["id"] and any(
                         r["in_folder"] and r["position"] == p["position"] for r in rows):
@@ -167,7 +193,7 @@ class App(ThreadingHTTPServer):
             result["playlist"] = {**state, "tracks": rows,
                                   "path": str(self.music_dir / state["folder"])}
             result["pending"] = [
-                {"upload_id": uid, "position": p["position"], "name": p["name"]}
+                {"upload_id": uid, **{k: p[k] for k in ("position", "status", "confidence", "name")}}
                 for uid, p in self.pending.items() if p["pid"] == state["id"]]
         return result
 
@@ -177,24 +203,26 @@ class App(ThreadingHTTPServer):
         return "filed" if dest else "already"
 
     def match(self, state: dict, path: Path, name: str) -> dict:
+        """Remember which song a dropped file is for. Nothing is copied until Sort."""
         title, artist = files.read_tags(path, name)
         found = [(classify(title, artist, _track(row)), row) for row in state["tracks"]]
-        exact = [row for kind, row in found if kind == "exact"]
-        if exact:
-            row = next((r for r in exact if not self.in_folder(state, r)), exact[0])
-            return {"result": self.file(state, row["position"], path), "position": row["position"]}
-        check = [row for kind, row in found if kind == "check"]
-        if not check:
-            return {"result": "none"}
-        row = max(check, key=lambda r: (
-            not self.in_folder(state, r),
-            SequenceMatcher(None, normalize(title), normalize(r["title"])).ratio()))
-        if self.in_folder(state, row):
-            return {"result": "already", "position": row["position"]}
-        self.pending[path.stem] = {"pid": state["id"], "position": row["position"],
-                                   "title": row["title"], "artist": row["artist"],
-                                   "name": name, "path": path}
-        return {"result": "check", "position": row["position"], "upload_id": path.stem}
+        kind = next((k for k in ("exact", "check") if any(f == k for f, _ in found)), "none")
+        row, confidence = None, None
+        if kind != "none":
+            ready = self.ready(state["id"])
+            free = [r for f, r in found
+                    if f == kind and r["position"] not in ready and not self.in_folder(state, r)]
+            if not free:
+                return {"result": "already"}
+            row = max(free, key=lambda r: SequenceMatcher(
+                None, normalize(title), normalize(r["title"])).ratio())
+            confidence = _confidence(kind, title, artist, _track(row))
+        status = "matched" if kind == "exact" else kind
+        self.pending[path.stem] = {
+            "pid": state["id"], "position": row and row["position"],
+            "title": row and row["title"], "artist": row and row["artist"],
+            "status": status, "confidence": confidence, "name": name, "path": path}
+        return {"result": status, "upload_id": path.stem}
 
     # Store links, one at a time in the background.
 
@@ -285,7 +313,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         self.handle_request({"/api/playlist": self.load_playlist, "/api/files": self.add_file,
-                             "/api/confirm": self.confirm, "/api/close": self.close_playlist,
+                             "/api/confirm": self.confirm, "/api/file": self.file_one,
+                             "/api/open-folder": self.show_folder,
+                             "/api/close": self.close_playlist,
                              "/api/open": self.open_playlist})
 
     def page(self):
@@ -414,30 +444,74 @@ class Handler(BaseHTTPRequestHandler):
         except BaseException:
             path.unlink(missing_ok=True)
             raise
-        if answer["result"] != "check":
+        if answer["result"] == "already":
             path.unlink()
         self.send_json(answer)
 
+    def waiting(self, uid) -> dict:
+        pending = self.server.pending.get(uid) if isinstance(uid, str) else None
+        if not pending:
+            raise Fail(404, "That file is no longer waiting. Add it again.")
+        return pending
+
     def confirm(self):
+        """Give a waiting file its song (Accept or Change), or drop it (position null)."""
         data = self.read_json()
         uid, position = data.get("upload_id"), data.get("position")
         app = self.server
         with app.lock:
-            pending = app.pending.get(uid) if isinstance(uid, str) else None
-            if not pending:
-                raise Fail(404, "That file is no longer waiting. Add it again.")
-            result = "rejected"
-            if position is not None:
-                # Only the song the user was shown; a tab from before a reload is refused.
-                if any(data.get(key) != pending[key] for key in ("position", "title", "artist")):
-                    raise Fail(409, "The playlist changed. Check the match again.")
-                state = app.state_for(pending["pid"])
-                if not state:
-                    raise Fail(409, "Load the playlist again, then add the file.")
-                result = app.file(state, position, pending["path"])
+            pending = self.waiting(uid)
+            if position is None:
+                del app.pending[uid]
+                pending["path"].unlink(missing_ok=True)
+                return self.send_json({"result": "removed"})
+            state = app.state_for(pending["pid"])
+            if not state:
+                raise Fail(409, "Load the playlist again, then add the file.")
+            row = next((r for r in state["tracks"] if r["position"] == position), None)
+            # Only the song the user was shown; a tab from before a reload is refused.
+            if not row or any(data.get(key) != row[key] for key in ("title", "artist")):
+                raise Fail(409, "The playlist changed. Check the match again.")
+            if app.in_folder(state, row):
+                raise Fail(409, "That song is already in the folder.")
+            for other in app.pending.values():  # one file per song
+                if (other is not pending and other["status"] == "matched"
+                        and (other["pid"], other["position"]) == (pending["pid"], position)):
+                    other.update(position=None, status="none", confidence=None)
+            if position != pending["position"]:
+                pending["confidence"] = None  # the user's choice, not a guess
+            pending.update(position=position, title=row["title"], artist=row["artist"],
+                           status="matched")
+        self.send_json({"result": "matched"})
+
+    def file_one(self):
+        """Copy, name and tag one accepted file. The page calls this once per file."""
+        uid = self.read_json().get("upload_id")
+        app = self.server
+        with app.lock:
+            pending = self.waiting(uid)
+            state = app.state_for(pending["pid"])
+            if pending["status"] != "matched" or not state:
+                raise Fail(409, "Accept a song for that file first.")
+            result = app.file(state, pending["position"], pending["path"])
+            row = next(r for r in state["tracks"] if r["position"] == pending["position"])
+            name = files.filed_name(_track(row), app.music_dir / state["folder"], _width(state))
             del app.pending[uid]
             pending["path"].unlink(missing_ok=True)
-        self.send_json({"result": result})
+        self.send_json({"result": result, "file": name})
+
+    def show_folder(self):
+        self.read_json()  # the folder comes from the server's state, never the request
+        app = self.server
+        with app.lock:
+            folder = app.current and app.music_dir / app.current["folder"]
+        if not folder or not folder.is_dir():
+            raise Fail(404, "Nothing has been filed for this playlist yet.")
+        try:
+            open_folder(folder)
+        except (OSError, subprocess.CalledProcessError):
+            raise Fail(500, f"Could not open it. The folder is {folder}")
+        self.send_json({"result": "opened"})
 
 
 def make_server(data_dir: Path, music_dir: Path, port: int = 8765) -> ThreadingHTTPServer:

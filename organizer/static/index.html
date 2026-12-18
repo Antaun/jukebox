@@ -17,7 +17,7 @@
     --accent-tint: #FFE9E1; --accent-tint-strong: #FFE3DA;
     --font-ui: 'Archivo', system-ui, sans-serif; --font-mono: 'DM Mono', ui-monospace, monospace;
     --font-mark: 'Fraunces', Georgia, serif;
-    --cols: 52px minmax(0, 1fr) 180px 290px;
+    --cols: 52px minmax(0, 3fr) 190px minmax(0, 2fr);
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   [hidden] { display: none !important; }
@@ -43,7 +43,7 @@
   /* Sidebar */
   aside { width: 240px; flex: none; display: flex; flex-direction: column; gap: 22px; padding: 30px 22px 26px;
           background: var(--ink); color: var(--paper); min-height: 0; }
-  .mark { font: italic 800 32px/1 var(--font-mark); letter-spacing: -.02em; }
+  .mark { align-self: flex-start; color: inherit; font: italic 800 32px/1 var(--font-mark); letter-spacing: -.02em; }
   #new { background: var(--accent); color: var(--ink); font-weight: 800; font-size: 13px; letter-spacing: .1em;
          padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; }
   aside nav { display: flex; flex-direction: column; gap: 4px; min-height: 0; flex: 1; }
@@ -82,9 +82,9 @@
   #signin input { flex: 1; min-width: 0; border: 1.5px solid var(--ink); background: var(--paper); padding: 9px 12px; font-family: var(--font-mono); }
 
   /* Playlist screen */
-  #playlist { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; padding: 28px 36px 20px; }
+  .screen { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; padding: 28px 36px 20px; }
   .head { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; }
-  h2#name { font-weight: 900; font-size: 44px; line-height: 1; letter-spacing: -.03em; overflow-wrap: anywhere; }
+  h2.title { font-weight: 900; font-size: 44px; line-height: 1; letter-spacing: -.03em; overflow-wrap: anywhere; }
   .tally { width: 300px; flex: none; }
   .tally > div { display: flex; justify-content: space-between; align-items: baseline; }
   .tally b { font-size: 30px; font-weight: 900; letter-spacing: -.02em; }
@@ -114,9 +114,14 @@
   .number { font: 500 15px var(--font-mono); padding-left: 2px; }
   .song { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; color: var(--muted); }
   .song b { font-size: 15px; color: var(--ink); }
-  .stores { display: flex; gap: 8px; }
-  .slot { display: flex; align-items: center; gap: 8px; min-width: 0; font: 12px var(--font-mono); }
-  .slot .file { min-width: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .track { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .art { flex: none; width: 32px; height: 32px; object-fit: cover; background: var(--track); }
+  .stores { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; padding: 8px 0; }
+  .stores details[open] { display: flex; flex-wrap: wrap; gap: 6px; }
+  summary.sticker { list-style: none; cursor: pointer; }
+  summary.sticker::-webkit-details-marker { display: none; }
+  .slot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; font: 12px var(--font-mono); }
+  .slot .file { min-width: 0; flex: 1 1 90px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tick { flex: none; width: 18px; height: 18px; background: var(--accent); display: grid; place-content: center; font: 800 12px var(--font-ui); }
   .empty { flex: 1; border: 1.5px dashed var(--slot-dash); padding: 4px 11px; color: var(--muted); }
   .badge { flex: none; background: var(--ink); color: var(--paper); font: 800 10px var(--font-ui); letter-spacing: .08em; padding: 4px 8px; }
@@ -127,6 +132,62 @@
   .foot p { font: 12px var(--font-mono); color: var(--muted); overflow-wrap: anywhere; }
   .foot button { flex: none; }
 
+  .actions { display: flex; align-items: center; gap: 14px; flex: none; }
+  .link { text-decoration: underline; font-weight: 600; }
+
+  /* Review */
+  .stats { display: flex; border: 2px solid var(--ink); flex: none; }
+  .stats div { padding: 8px 20px; }
+  .stats div + div { border-left: 2px solid var(--ink); }
+  .stats div:nth-child(2) { background: var(--accent-tint-strong); }
+  .stats b { display: block; font-size: 28px; font-weight: 900; line-height: 1.1; }
+  .notice { border: 2px dashed var(--ink); padding: 11px 16px; }
+  .rcols, #found li { display: grid; grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1.5fr) 120px 180px; align-items: center; column-gap: 12px; }
+  .rcols { border-bottom: 2px solid var(--ink); padding-bottom: 8px; }
+  .list { list-style: none; overflow-y: auto; min-height: 0; flex: 1; }
+  #found li { min-height: 49px; border-bottom: 1px solid var(--rule); padding: 0 4px; }
+  #found li[data-status="check"] { background: var(--accent-tint); }
+  #found .file { font: 12px var(--font-mono); overflow-wrap: anywhere; }
+  .confidence { display: flex; align-items: center; gap: 8px; font: 12px var(--font-mono); }
+  .meter { width: 64px; height: 6px; flex: none; background: var(--track); }
+  .meter span { display: block; height: 6px; background: var(--ink); }
+  li[data-status="check"] .meter span { background: var(--accent); }
+  #found .row { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; min-width: 0; }
+  #found .pill { min-height: 28px; font-size: 12px; }
+  #found .accept { background: var(--ink); color: var(--paper); }
+  #found .choose { border-style: dashed; border-radius: 0; }
+  #found select { max-width: 100%; border: 1.5px solid var(--ink); background: var(--paper-raised); font: 12px var(--font-ui); padding: 5px; }
+
+  /* Sorting */
+  .counter b { font-size: 104px; font-weight: 900; letter-spacing: -.05em; line-height: .9; }
+  .counter span { font-size: 34px; font-weight: 600; color: var(--muted); }
+  .counter { display: flex; justify-content: space-between; align-items: flex-end; }
+  #sortbar { height: 14px; flex: none; }
+  .now { display: flex; align-items: stretch; border: 2px solid var(--ink); flex: none; }
+  .now > * { padding: 12px 18px; }
+  .now .meta { border-right: 2px solid var(--ink); }
+  .now .song { flex: 1; }
+  .now .stage { border-left: 2px solid var(--ink); display: flex; align-items: center; }
+  .stage mark { background: var(--accent); font-weight: 700; padding: 1px 10px; }
+  #log li { display: grid; grid-template-columns: 34px minmax(0, 1fr) 80px; align-items: center; min-height: 35px; border-bottom: 1px solid var(--rule); font: 13px var(--font-mono); }
+  #log li > :last-child { text-align: right; font-size: 11px; color: var(--muted); }
+  #log .box { width: 18px; height: 18px; border: 1.5px dashed var(--slot-dash); }
+  #log li[data-state="queued"] { opacity: .75; }
+
+  /* Done */
+  .done { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 40px; }
+  .done > div { flex: 1 1 340px; min-width: 0; }
+  .filed { width: 132px; height: 132px; border: 3px dashed var(--accent-text); border-radius: 50%; color: var(--accent-text); display: grid; place-content: center; text-align: center; rotate: -11deg; margin-bottom: 20px; }
+  .filed b { font-size: 26px; font-weight: 900; letter-spacing: .06em; }
+  .filed span { font: 12px var(--font-mono); }
+  .hero { font-size: 76px; font-weight: 900; letter-spacing: -.04em; line-height: .9; }
+  .done p { margin: 18px 0 24px; max-width: 26rem; font-size: 16px; line-height: 1.5; color: var(--muted); }
+  .done .actions { flex-wrap: wrap; }
+  .card { border: 2px solid var(--ink); background: var(--paper-raised); box-shadow: 7px 7px 0 var(--accent); padding: 20px 22px; margin-right: 8px; }
+  .card .where { font: 500 13px var(--font-mono); border-bottom: 1.5px solid var(--ink); padding: 8px 0; margin-bottom: 8px; overflow-wrap: anywhere; }
+  #preview { list-style: none; font: 12px/2 var(--font-mono); overflow-wrap: anywhere; }
+  #remaining { display: flex; justify-content: space-between; align-items: center; gap: 16px; border: 2px dashed var(--ink); padding: 14px 18px; }
+
   #toast { position: fixed; z-index: 2; right: 36px; bottom: 90px; width: min(34rem, calc(100% - 2rem)); display: flex; align-items: flex-start; gap: 12px;
            background: var(--paper-raised); border: 2px solid var(--ink); box-shadow: 7px 7px 0 var(--accent); padding: 12px 16px; }
   /* Kept in the accessibility tree while empty, so the next message is announced. */
@@ -135,7 +196,7 @@
 
   /* The design is a desktop window; narrower ones stack and scroll. */
   @media (max-width: 1000px) {
-    :root { --cols: 40px minmax(0, 1fr) 150px 230px; }
+    :root { --cols: 40px minmax(0, 3fr) 185px minmax(0, 2fr); }
     .tally { width: 200px; }
     #search { margin-left: 0; }
   }
@@ -154,13 +215,19 @@
     .song { white-space: normal; }
     .stores, .slot { grid-column: 2; }
     .foot { flex-direction: column; align-items: flex-start; }
+    .rcols { display: none; }
+    #found li { grid-template-columns: minmax(0, 1fr); row-gap: 4px; padding: 10px 4px; }
+    #found li > [aria-hidden] { display: none; }
+    #found .row { justify-content: flex-start; }
+    .list { overflow: visible; }
+    .now { flex-direction: column; }
     #toast { right: 1rem; bottom: 1rem; }
   }
 </style>
 </head>
 <body>
 <aside>
-  <div class="mark">Jukebox</div>
+  <button type="button" id="home" class="mark" aria-label="Jukebox, home">Jukebox</button>
   <button type="button" id="new">NEW FROM LINK <span aria-hidden="true">+</span></button>
   <nav aria-labelledby="listhead">
     <div id="listhead" class="meta">Playlists</div>
@@ -202,16 +269,16 @@
       <ol class="steps">
         <li><span class="numeral" aria-hidden="true">1</span><b>See where to buy</b><p>Every song gets store stickers. Click one to open the shop.</p></li>
         <li><span class="numeral" aria-hidden="true">2</span><b>Drop what you own</b><p>Drag in files or a whole folder. Each one is matched to a track.</p></li>
-        <li><span class="numeral" aria-hidden="true">3</span><b>Filed for you</b><p>Copies are named, tagged and put in a folder for the playlist. Your originals are never touched.</p></li>
+        <li><span class="numeral" aria-hidden="true">3</span><b>Sort</b><p>Copies are named, tagged and filed in a folder for the playlist. Your originals are never touched.</p></li>
       </ol>
     </div>
   </section>
 
-  <section id="playlist" aria-labelledby="name" hidden>
+  <section id="playlist" class="screen" aria-labelledby="name" hidden>
     <div class="head">
       <div style="min-width:0">
         <div id="count" class="meta"></div>
-        <h2 id="name"></h2>
+        <h2 id="name" class="title"></h2>
       </div>
       <div class="tally">
         <div><b id="have"></b><span class="meta">On your disk</span></div>
@@ -225,16 +292,84 @@
       <button type="button" class="pill tab" data-filter="check" aria-pressed="false">Check match <span></span></button>
       <input type="search" id="search" aria-label="Search tracks">
     </div>
-    <p id="strip"><b>Drop files or a whole folder anywhere in this window.</b> <span class="muted">We match each one to a track and file a copy. Originals are never touched.</span></p>
+    <p id="strip"><b>Drop files or a whole folder anywhere in this window.</b> <span class="muted">We match each one to a track.</span></p>
     <div class="table">
       <div class="cols meta" aria-hidden="true"><div>No.</div><div>Track</div><div>Where to get it</div><div>On disk</div></div>
       <ol id="tracks"></ol>
       <p id="nothing" hidden></p>
     </div>
     <div class="foot">
-      <p id="path"></p>
-      <button type="button" id="pick" class="primary">Add files →</button>
-      <input type="file" id="picker" multiple accept=".mp3,.m4a,.flac,.ogg" hidden>
+      <p><span id="path"></span> <button type="button" id="look" class="link"></button></p>
+      <div class="actions">
+        <button type="button" id="pick" class="pill">Add files</button>
+        <button type="button" id="sort" class="primary"></button>
+        <input type="file" id="picker" multiple accept=".mp3,.m4a,.flac,.ogg" hidden>
+      </div>
+    </div>
+  </section>
+
+  <section id="review" class="screen" aria-labelledby="reviewhead" hidden>
+    <div class="head">
+      <div style="min-width:0">
+        <div id="reviewmeta" class="meta"></div>
+        <h2 id="reviewhead" class="title" tabindex="-1">Here's what we found</h2>
+      </div>
+      <div class="stats">
+        <div><b id="nmatched"></b><span class="meta">Matched</span></div>
+        <div><b id="ncheck"></b><span class="meta">Need a look</span></div>
+        <div><b id="nnone"></b><span class="meta">No match</span></div>
+      </div>
+    </div>
+    <p class="notice"><b>Your originals are never touched.</b> <span class="muted">We only file copies into the playlist folder.</span></p>
+    <div class="table">
+      <div class="rcols meta" aria-hidden="true"><div>Your file</div><div></div><div>Matched to</div><div>Confidence</div><div></div></div>
+      <ol id="found" class="list"></ol>
+    </div>
+    <div class="foot">
+      <button type="button" id="later" class="link"></button>
+      <button type="button" id="acceptall" class="primary"></button>
+    </div>
+  </section>
+
+  <section id="sorting" class="screen" aria-labelledby="sorthead" hidden>
+    <div class="head">
+      <div style="min-width:0">
+        <div id="sortmeta" class="meta"></div>
+        <h2 id="sorthead" class="title" tabindex="-1"></h2>
+      </div>
+      <button type="button" id="cancel" class="pill" style="align-self:flex-start">Cancel</button>
+    </div>
+    <div class="counter"><div><b id="sorted"></b><span id="sorttotal"></span></div><div id="eta" class="mono muted"></div></div>
+    <progress id="sortbar" aria-labelledby="sorthead"></progress>
+    <div class="now">
+      <div class="meta">Now</div>
+      <div id="nowsong" class="song"></div>
+      <div class="stage"><mark>Copy, name, tag…</mark></div>
+    </div>
+    <ol id="log" class="list"></ol>
+    <p id="sortpath" class="mono muted"></p>
+  </section>
+
+  <section id="done" class="screen" aria-labelledby="donehead" hidden>
+    <div class="done">
+      <div>
+        <div class="filed" aria-hidden="true"><b>FILED</b><span id="stampcount"></span></div>
+        <h2 id="donehead" class="hero" tabindex="-1"></h2>
+        <p id="donetext"></p>
+        <div class="actions">
+          <button type="button" id="openfolder" class="primary">Open folder →</button>
+          <button type="button" id="back" class="pill">Back to playlist</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="meta">Your playlist folder</div>
+        <div id="folderpath" class="where"></div>
+        <ul id="preview"></ul>
+      </div>
+    </div>
+    <div id="remaining">
+      <p><b id="stillneed"></b> <span class="muted">Their store links are waiting in the playlist. Drop new files in any time.</span></p>
+      <button type="button" id="showmissing" class="pill">Show missing</button>
     </div>
   </section>
 </main>
@@ -250,6 +385,7 @@ const $ = id => document.getElementById(id);
 const tabs = document.querySelectorAll(".tab");
 const AUDIO = /\.(mp3|m4a|flac|ogg)$/i;
 let shown = "", listed = "", shownId = "", filter = "all", timer;
+let state, screen = "list", sorting = null, outcome = null;
 
 // Song and playlist names are untrusted: they only ever reach the page as text.
 function el(tag, text, props) {
@@ -275,21 +411,32 @@ async function api(path, options = {}) {
   return data;
 }
 
-function slot(track, pending) {
+const pad = position => String(position).padStart(
+  Math.max(2, String(Math.max(0, ...state.playlist.tracks.map(t => t.position))).length), "0");
+const songText = track => [el("b", track.title), " — " + track.artist];
+const withStatus = status => state.pending.filter(p => p.status === status);
+const tilde = path => path.replace(/^\/Users\/[^/]+/, "~") + "/";
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+function button(text, className, label, id, onclick) {
+  const node = el("button", text, {type: "button", className, id, onclick});
+  node.setAttribute("aria-label", label);
+  return node;
+}
+
+function slot(track, ready, check) {
   const cell = el("div", "", {className: "slot"});
-  if (track.in_folder) {
-    cell.append(el("span", "✓", {className: "tick", title: "On disk"}),
-                el("span", track.file, {className: "file", title: track.file}));
-  } else if (pending) {
+  const file = track.in_folder ? track.file : ready && ready.name;
+  if (file) {
+    cell.append(el("span", "✓", {className: "tick", title: track.in_folder ? "Filed" : "Ready to sort"}),
+                el("span", file, {className: "file", title: file}));
+  } else if (check) {
     cell.append(el("span", "CHECK", {className: "badge"}),
-                el("span", pending.name, {className: "file", title: pending.name}));
-    for (const [label, position] of [["Accept", track.position], ["No", null]]) {
-      const button = el("button", label, {type: "button", id: label + track.position,
-                                          className: position === null ? "pill" : "pill accept"});
-      button.setAttribute("aria-label", `${label}, for ${track.title}`);
-      button.onclick = () => confirmMatch({upload_id: pending.upload_id, position, title: track.title, artist: track.artist});
-      cell.append(button);
-    }
+                el("span", check.name, {className: "file", title: check.name}),
+                button("Accept", "pill accept", `Accept, for ${track.title}`, "Accept" + track.position,
+                       () => confirmMatch(check, track)),
+                button("No", "pill", `No, for ${track.title}`, "No" + track.position,
+                       () => confirmMatch(check, null)));
   } else {
     cell.append(el("span", "no file yet", {className: "empty"}));
   }
@@ -298,12 +445,17 @@ function slot(track, pending) {
 
 function stores(track) {
   const cell = el("div", "", {className: "stores"});
-  for (const [store, url, key] of [["Bandcamp", track.bandcamp, "b"], ["iTunes", track.itunes, "i"]]) {
+  const more = el("details", "", {id: "m" + track.position});
+  more.append(el("summary", "More", {className: "sticker", id: "s" + track.position}));
+  more.querySelector("summary").setAttribute("aria-label", `More stores for ${track.title}`);
+  for (const [store, url, key] of [["Bandcamp", track.bandcamp, "b"], ["iTunes", track.itunes, "i"],
+                                   ["Beatport", track.beatport, "p"], ["Qobuz", track.qobuz, "q"], ["Amazon", track.amazon, "a"]]) {
     if (!url) continue;
     const link = el("a", store, {className: "sticker", href: url, target: "_blank", rel: "noreferrer", id: key + track.position});
     link.setAttribute("aria-label", `Buy ${track.title} on ${store}`);
-    cell.append(link);
+    (key === "b" || key === "i" ? cell : more).append(link);
   }
+  if (more.children.length > 1) cell.append(more);
   return cell;
 }
 
@@ -337,58 +489,213 @@ function renderList(playlists, currentId) {
   if (focused) document.querySelector(`[data-playlist="${focused}"]`)?.focus();
 }
 
-function render(state) {
-  $("signin").hidden = state.signed_in;
+function render(next) {
+  state = next;
   const playlist = state.playlist;
-  $("start").hidden = !!playlist;
-  $("playlist").hidden = !playlist;
+  $("signin").hidden = state.signed_in;
   renderList(state.playlists, playlist && playlist.id);
   clearTimeout(timer);
   // Keep polling while store links are still arriving.
-  if (playlist && playlist.tracks.some(t => !("itunes" in t))) timer = setTimeout(refresh, 3000);
-  if (!playlist) { shown = shownId = ""; return; }
-  const next = JSON.stringify([playlist, state.pending]);
-  if (next === shown) return;
-  shown = next;
-  if (playlist.id !== shownId) {
+  if (!sorting && playlist && playlist.tracks.some(t => !("itunes" in t))) timer = setTimeout(refresh, 3000);
+  draw();
+}
+
+function draw() {
+  const playlist = state.playlist;
+  if (!playlist) { shown = shownId = ""; screen = "list"; }
+  else if (playlist.id !== shownId) {
     shownId = playlist.id;
+    screen = "list";
     filter = "all";
     $("search").value = "";
     $("tracks").scrollTop = 0;
   }
+  $("start").hidden = !!playlist;
+  for (const [id, name] of [["playlist", "list"], ["review", "review"], ["sorting", "sorting"], ["done", "done"]])
+    $(id).hidden = !playlist || screen !== name;
+  if (!playlist || screen === "sorting") return;
+  // Store links only matter to the list; other screens must not redraw under an open menu.
+  const songs = screen === "list" ? playlist.tracks : playlist.tracks.map(t => [t.position, t.title, t.in_folder]);
+  const next = JSON.stringify([screen, playlist.id, songs, state.pending]);
+  if (next === shown) return;
+  shown = next;
   const focused = document.activeElement.id;
+  ({list: drawList, review: drawReview, done: drawDone})[screen]();
+  if (focused) $(focused)?.focus();
+}
+
+function go(name) {
+  screen = name;
+  say("");
+  draw();
+  ({review: $("reviewhead"), done: $("donehead")})[name]?.focus();
+}
+
+function drawList() {
+  const playlist = state.playlist;
   const scrolled = $("tracks").scrollTop;
-  const pendingFor = track => state.pending.find(p => p.position === track.position);
+  const at = (list, track) => list.find(p => p.position === track.position);
+  const ready = withStatus("matched"), checks = withStatus("check"), unmatched = withStatus("none");
   const songs = playlist.tracks.length;
-  const have = playlist.tracks.filter(t => t.in_folder).length;
-  const toCheck = playlist.tracks.filter(t => !t.in_folder && pendingFor(t)).length;
-  const width = String(Math.max(0, ...playlist.tracks.map(t => t.position))).length;
+  const onDisk = playlist.tracks.filter(t => t.in_folder || at(ready, t)).length;
+  const toCheck = playlist.tracks.filter(t => !t.in_folder && !at(ready, t) && at(checks, t)).length;
   $("name").textContent = playlist.name;
   $("count").textContent = `${songs} tracks` +
     (playlist.skipped ? ` · ${playlist.skipped} skipped (local files, podcasts or removed)` : "");
-  $("have").replaceChildren(String(have), el("span", ` / ${songs}`));
-  Object.assign($("progress"), {max: songs || 1, value: have});
+  $("have").replaceChildren(String(onDisk), el("span", ` / ${songs}`));
+  Object.assign($("progress"), {max: songs || 1, value: onDisk});
   $("search").placeholder = `Search ${songs} tracks`;
-  $("path").textContent = "Into " + playlist.path.replace(/^\/Users\/[^/]+/, "~") + "/" +
-    (toCheck ? ` · ${toCheck} to check` : "");
-  const counts = {all: songs, missing: songs - have, disk: have, check: toCheck};
+  $("path").textContent = "Into " + tilde(playlist.path);
+  const look = checks.length + unmatched.length;
+  $("look").hidden = !state.pending.length;
+  $("look").textContent = look ? `· ${plural(look, "match needs", "matches need")} a look` : "· Review files";
+  $("sort").textContent = `Sort ${plural(ready.length, "file", "files")} →`;
+  $("sort").disabled = !ready.length;
+  const counts = {all: songs, missing: songs - onDisk, disk: onDisk, check: toCheck};
   for (const tab of tabs) tab.querySelector("span").textContent = counts[tab.dataset.filter];
   $("tracks").replaceChildren(...playlist.tracks.map(track => {
     const row = el("li");
-    const pending = pendingFor(track);
+    const has = track.in_folder || at(ready, track);
+    const check = !has && at(checks, track);
     row.dataset.text = `${track.title} ${track.artist}`.toLowerCase();
-    if (track.in_folder) row.dataset.disk = "1";
+    if (has) row.dataset.disk = "1";
     else row.dataset.missing = "1";
-    if (!track.in_folder && pending) row.dataset.check = "1";
+    if (check) row.dataset.check = "1";
     const song = el("div", "", {className: "song", title: `${track.title} — ${track.artist}`});
-    song.append(el("b", track.title), " — " + track.artist);
-    row.append(el("span", String(track.position).padStart(Math.max(2, width), "0"), {className: "number"}),
-               song, stores(track), slot(track, pending));
+    song.append(...songText(track));
+    row.append(el("span", pad(track.position), {className: "number"}), song, stores(track),
+               slot(track, at(ready, track), check));
     return row;
   }));
   applyFilter();
   $("tracks").scrollTop = scrolled;
-  if (focused) $(focused)?.focus();
+}
+
+// A native menu of the songs still open, in place of the Change / Choose track button.
+function chooser(item, trigger) {
+  const menu = el("select", "", {id: "choose" + item.upload_id});
+  menu.setAttribute("aria-label", "Track for " + item.name);
+  menu.append(el("option", "Choose a track…", {value: ""}), el("option", "Leave this file out", {value: "out"}),
+    ...state.playlist.tracks.filter(t => !t.in_folder)
+      .map(t => el("option", `${pad(t.position)} ${t.title} — ${t.artist}`, {value: t.position})));
+  menu.onchange = () => confirmMatch(item, menu.value === "out" ? null
+    : state.playlist.tracks.find(t => String(t.position) === menu.value));
+  menu.onkeydown = e => { if (e.key === "Escape") { shown = ""; draw(); } };
+  trigger.replaceWith(menu);
+  menu.focus();
+}
+
+function drawReview() {
+  const items = state.pending, ready = withStatus("matched").length, open = items.length - ready;
+  $("reviewmeta").textContent = `${state.playlist.name} · ${plural(items.length, "file", "files")} waiting`;
+  $("nmatched").textContent = ready;
+  $("ncheck").textContent = withStatus("check").length;
+  $("nnone").textContent = withStatus("none").length;
+  $("later").textContent = open ? `Decide the ${open} later` : "Back to playlist";
+  $("acceptall").hidden = !ready;
+  $("acceptall").textContent = `Accept ${plural(ready, "match", "matches")} →`;
+  $("found").replaceChildren(...items.map(item => {
+    const row = el("li");
+    row.dataset.status = item.status;
+    const track = state.playlist.tracks.find(t => t.position === item.position);
+    const match = el("div", "", {className: "song"});
+    if (track) match.append(el("span", pad(track.position) + "  ", {className: "mono"}), ...songText(track));
+    else match.textContent = "Couldn't find a track for this one";
+    const meter = el("div", "", {className: "meter"});
+    const bar = el("span");
+    bar.style.width = item.confidence ? item.confidence + "%" : item.status === "matched" ? "100%" : "0";
+    meter.append(bar);
+    const sure = el("div", "", {className: "confidence"});
+    sure.append(meter, item.confidence ? item.confidence + "%" : item.status === "matched" ? "your pick" : "—");
+    const actions = el("div", "", {className: "row"});
+    const change = button(track ? "Change" : "Choose track", track ? "pill" : "pill choose",
+      `${track ? "Change the track" : "Choose a track"} for ${item.name}`, "change" + item.upload_id,
+      () => chooser(item, change));
+    actions.append(change);
+    if (item.status === "check")
+      actions.append(button("Accept", "pill accept", `Accept ${item.name}`, "ok" + item.upload_id,
+                            () => confirmMatch(item, track)));
+    const arrow = el("span", "→");
+    arrow.setAttribute("aria-hidden", "true");
+    row.append(el("div", item.name, {className: "file"}), arrow, match, sure, actions);
+    return row;
+  }));
+}
+
+function drawLog() {
+  const {items, index, results} = sorting;
+  const from = Math.max(0, index - 4);
+  $("log").replaceChildren(...items.slice(from, index + 3).map((item, offset) => {
+    const at = from + offset, result = results[at];
+    const row = el("li");
+    row.dataset.state = result ? "done" : at === index ? "filing" : "queued";
+    const icon = el("span", result && !result.error ? "✓" : "", {className: result && !result.error ? "tick" : "box"});
+    icon.setAttribute("aria-hidden", "true");
+    row.append(icon, el("span", result?.file || item.name),
+               el("span", result ? (result.error ? "failed" : "filed") : at === index ? "filing" : "queued"));
+    return row;
+  }));
+}
+
+async function sortFiles() {
+  const items = withStatus("matched");
+  if (!items.length) return;
+  sorting = {items, index: 0, results: [], stop: false};
+  clearTimeout(timer);
+  go("sorting");
+  document.querySelector("aside").inert = true;
+  $("cancel").disabled = false;
+  $("sortmeta").textContent = `${state.playlist.name} · Copies only`;
+  $("sorthead").textContent = `Filing ${plural(items.length, "song", "songs")}`;
+  $("sorthead").focus();
+  $("sortpath").textContent = "Into " + tilde(state.playlist.path);
+  const began = Date.now();
+  for (const [index, item] of items.entries()) {
+    if (sorting.stop) break;
+    sorting.index = index;
+    const track = state.playlist.tracks.find(t => t.position === item.position);
+    $("nowsong").replaceChildren(el("span", pad(item.position) + "  ", {className: "mono"}), ...songText(track));
+    $("sorted").textContent = index;
+    $("sorttotal").textContent = ` / ${items.length}`;
+    Object.assign($("sortbar"), {max: items.length, value: index});
+    const left = index && Math.ceil((Date.now() - began) / index * (items.length - index) / 1000);
+    $("eta").textContent = left ? `about ${plural(left, "second", "seconds")} left` : "";
+    drawLog();
+    try {
+      const {file} = await api("/api/file", {method: "POST", body: JSON.stringify({upload_id: item.upload_id})});
+      sorting.results[index] = {file};
+    } catch (error) {
+      sorting.results[index] = {error: `${item.name}: ${error.message}`};
+    }
+  }
+  outcome = {
+    stopped: sorting.stop && sorting.results.length < items.length,
+    filed: sorting.results.filter(r => !r.error).length,
+    errors: sorting.results.filter(r => r.error).map(r => r.error),
+  };
+  sorting = null;
+  document.querySelector("aside").inert = false;
+  screen = "done";
+  shown = "";
+  await refresh();
+  $("donehead").focus();
+  if (outcome.errors.length) say(outcome.errors.join("\n"));
+}
+
+function drawDone() {
+  const tracks = state.playlist.tracks, filed = tracks.filter(t => t.file);
+  const missing = tracks.filter(t => !t.in_folder).length;
+  $("stampcount").textContent = `${filed.length} / ${tracks.length}`;
+  $("donehead").textContent = outcome.errors.length ? "Not all filed." : outcome.stopped ? "Stopped." : "All done.";
+  $("donetext").textContent = `${plural(outcome.filed, "song was", "songs were")} copied, named and tagged into ` +
+    "this playlist's folder. Your originals are exactly where they were." +
+    (outcome.errors.length || outcome.stopped ? " Files not filed are still waiting; press Sort to try again." : "");
+  $("folderpath").textContent = tilde(state.playlist.path);
+  const rows = filed.slice(0, 8).map(t => el("li", t.file));
+  if (filed.length > 8) rows.push(el("li", `… and ${filed.length - 8} more`, {className: "muted"}));
+  $("preview").replaceChildren(...rows);
+  $("remaining").hidden = !missing;
+  $("stillneed").textContent = `${plural(missing, "song still needs", "songs still need")} a file.`;
 }
 
 async function refresh() {
@@ -402,32 +709,34 @@ async function show(path, body) {
   } catch (error) { say(error.message); }
 }
 
-async function confirmMatch(answer) {
+async function confirmMatch(item, track) {
   try {
-    const {result} = await api("/api/confirm", {method: "POST", body: JSON.stringify(answer)});
-    say({filed: "Added to the folder.", already: "That song is already in the folder.",
-         rejected: "Left out. Your original file is untouched."}[result]);
+    await api("/api/confirm", {method: "POST", body: JSON.stringify(
+      {upload_id: item.upload_id, position: track ? track.position : null,
+       title: track?.title, artist: track?.artist})});
+    say(track ? "" : "Left out. Your original file is untouched.");
   } catch (error) { say(error.message); }
+  shown = "";
   await refresh();
 }
 
 async function addFiles(list) {
   const notes = [];
-  let filed = 0;
+  let waiting = 0;
   for (const [index, file] of list.entries()) {
     say(`Adding ${index + 1} of ${list.length}: ${file.name}`);
     try {
       if (file.size > 200 * 1024 * 1024) throw new Error("That file is over 200 MB.");
       const {result} = await api("/api/files?name=" + encodeURIComponent(file.name), {method: "POST", body: file});
-      if (result === "filed") filed++;
-      else notes.push(`${file.name}: ` + {already: "already in the folder",
-        check: "check the match in the list", none: "no matching song in this playlist"}[result]);
+      if (result === "already") notes.push(`${file.name}: that song already has a file`);
+      else waiting++;
     } catch (error) {
       notes.push(`${file.name}: ${error.message}`);
     }
-    await refresh();
   }
-  say([`${filed} of ${list.length} added to the folder.`, ...notes].join("\n"));
+  await refresh();
+  if (waiting && state.playlist) go("review");
+  say(notes.join("\n"));
 }
 
 // Dropped folders arrive as entries, which must be taken before the first await.
@@ -474,6 +783,8 @@ $("new").onclick = async () => {
   $("link").focus();
 };
 
+$("home").onclick = $("new").onclick;
+
 $("load").onsubmit = async event => {
   event.preventDefault();
   $("loadbutton").disabled = true;
@@ -488,6 +799,15 @@ $("load").onsubmit = async event => {
   $("loadbutton").disabled = false;
 };
 
+$("sort").onclick = sortFiles;
+$("look").onclick = () => go("review");
+$("later").onclick = $("acceptall").onclick = $("back").onclick = () => go("list");
+$("showmissing").onclick = () => { go("list"); filter = "missing"; applyFilter(); };
+$("cancel").onclick = () => { sorting.stop = true; $("cancel").disabled = true; say("Stopping after this file."); };
+$("openfolder").onclick = async () => {
+  try { await api("/api/open-folder", {method: "POST", body: "{}"}); } catch (error) { say(error.message); }
+};
+addEventListener("beforeunload", e => { if (sorting) e.preventDefault(); });
 for (const tab of tabs) tab.onclick = () => { filter = tab.dataset.filter; applyFilter(); };
 $("search").oninput = applyFilter;
 $("pick").onclick = () => $("picker").click();
@@ -505,7 +825,8 @@ addEventListener("drop", e => {
   if (!hasFiles(e)) return;
   e.preventDefault();
   document.body.classList.remove("over");
-  if ($("playlist").hidden) say("Open a playlist first, then drop your files.");
+  if (sorting) say("Wait for sorting to finish, then drop your files.");
+  else if (!state?.playlist) say("Open a playlist first, then drop your files.");
   else dropped(e.dataTransfer);
 });
 

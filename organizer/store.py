@@ -10,6 +10,23 @@ def bandcamp_url(track: Track) -> str:
     return f"https://bandcamp.com/search?{query}"
 
 
+def _search(base: str, track: Track) -> str:
+    return f"{base}?{urlencode({'q': f'{track.artist} {track.title}'}, errors='replace')}"
+
+
+def beatport_url(track: Track) -> str:
+    return _search("https://www.beatport.com/search", track)
+
+
+def qobuz_url(track: Track) -> str:
+    return _search("https://www.qobuz.com/us-en/search", track)
+
+
+def amazon_url(track: Track) -> str:
+    query = urlencode({"k": f"{track.artist} {track.title}", "i": "digital-music"}, errors="replace")
+    return f"https://www.amazon.com/s?{query}"
+
+
 def itunes_url(track: Track, fetch: Callable[[str], dict]) -> str | None:
     query = urlencode(
         {"term": f"{track.artist} {track.title}", "media": "music", "entity": "song", "limit": 5},
