@@ -31,3 +31,21 @@ def test_vowel_signs_kept():
     # कि / की differ only by a combining mark
     assert normalize("कि") != normalize("की")
     assert classify("की", "A", t("कि", "A")) != "exact"
+
+def test_version_word_inside_feat_clause_needs_check():
+    for title in (
+        "Song (feat. X Remix)",
+        "Song (feat. X - Live)",
+        "Song [ft. X Acoustic]",
+        "Song feat. X-Remix",
+        "Song feat. X, Live",
+        "Song feat. X Remix",
+        "Song ft. X Remastered",
+    ):
+        assert classify(title, "A", t("Song", "A")) == "check", title
+
+def test_ft_meaning_feet_is_kept():
+    assert classify("10 ft. Tall", "A", t("10 ft. Under", "A")) != "exact"
+    assert classify("Six ft. Under", "A", t("Six", "A")) != "exact"
+    assert classify("Twenty-One ft. Deep", "A", t("Twenty-One", "A")) != "exact"
+    assert classify("Song ft. X", "A", t("Song", "A")) == "exact"
