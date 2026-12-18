@@ -1,3 +1,4 @@
+import socket
 import errno
 import json
 import runpy
@@ -323,6 +324,14 @@ def test_busy_port_is_a_plain_message(monkeypatch):
     with pytest.raises(SystemExit) as stop:
         server.main()
     assert str(stop.value) == "Already running, or port 8765 is busy."
+
+
+def test_really_busy_port_raises_oserror(tmp_path):
+    with socket.socket() as taken:
+        taken.bind(("127.0.0.1", 0))
+        taken.listen()
+        with pytest.raises(OSError):
+            server.make_server(tmp_path / "data", tmp_path / "music", taken.getsockname()[1])
 
 
 def test_old_python_gets_a_plain_message(monkeypatch):

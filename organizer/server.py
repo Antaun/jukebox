@@ -56,6 +56,7 @@ class Fail(Exception):
 
 class App(ThreadingHTTPServer):
     def __init__(self, data_dir: Path, music_dir: Path, port: int):
+        self.stopped = threading.Event()  # server_close needs it if the port is busy
         super().__init__(("127.0.0.1", port), Handler)  # first: a second copy stops here
         self.data_dir, self.music_dir = data_dir, music_dir
         self.uploads = data_dir / "uploads"
@@ -65,7 +66,6 @@ class App(ThreadingHTTPServer):
         self.token = self.client_id = self.login = None
         self.pending = {}  # upload_id -> {pid, position, title, artist, name, path}
         self.current = self.load_state(self._read_current())
-        self.stopped = threading.Event()
         threading.Thread(target=self._look_up, daemon=True).start()
 
     def server_close(self):
