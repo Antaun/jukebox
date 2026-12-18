@@ -21,6 +21,11 @@ From this folder:
 
 ## Run
 
+Double-click **Jukebox.command** in this folder. It sets itself up the first time, opens the
+app, and keeps a Terminal window open: close that window to stop Jukebox.
+
+Or from a terminal:
+
     .venv/bin/python -m jukebox.server
 
 It opens <http://127.0.0.1:8765> (use that address, not `localhost`). Paste the client ID,
