@@ -5,65 +5,136 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Playlist Organizer</title>
 <style>
-  :root { color-scheme: light dark; --line: light-dark(#e3e3e8, #34343c); --soft: light-dark(#f6f6f8, #1f1f25);
-          --muted: light-dark(#5d5d68, #a5a5b0); --accent: light-dark(#4338ca, #a5b4fc); }
-  body { font: 16px/1.5 system-ui, sans-serif; max-width: 46rem; margin: 0 auto; padding: 2rem 1rem; }
-  h1 { font-size: 1.5rem; } h2 { font-size: 1.2rem; margin-bottom: 0; }
+  :root { color-scheme: light dark;
+          --bg: light-dark(#f7f7fa, #111114); --card: light-dark(#fff, #1b1b21);
+          --line: light-dark(#e3e3e9, #30303a); --muted: light-dark(#5d5d68, #a5a5b0);
+          --accent: light-dark(#4338ca, #a5b4fc); --on-accent: light-dark(#fff, #16163a);
+          --done: light-dark(#15703a, #6ee7a0); }
+  * { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  form { display: flex; gap: .5rem; margin: .75rem 0; }
-  input[type=text] { flex: 1; min-width: 0; }
-  input, button { font: inherit; padding: .5rem .8rem; border: 1px solid var(--line); border-radius: .5rem; }
-  button { background: var(--soft); color: inherit; cursor: pointer; }
-  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  body { font: 16px/1.5 system-ui, sans-serif; background: var(--bg); color: light-dark(#17171c, #ececf1);
+         max-width: 52rem; margin: 0 auto; padding: 1.5rem 1rem 8rem; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+  h1 { font-size: 1.25rem; margin: 0; } h2 { font-size: 1.6rem; margin: 0; overflow-wrap: anywhere; }
   a { color: var(--accent); }
+  input, button, .button { font: inherit; color: inherit; border: 1px solid var(--line); border-radius: .6rem;
+                           padding: .55rem .9rem; background: var(--card); }
+  input { flex: 1; min-width: 0; }
+  button, .button, summary { cursor: pointer; }
+  .primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  button:disabled { opacity: .6; cursor: default; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  form { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; }
+  form label { width: 100%; }
+  code { overflow-wrap: anywhere; }
   .muted { color: var(--muted); margin: 0; overflow-wrap: anywhere; }
-  #message { min-height: 1.5rem; margin: .5rem 0; white-space: pre-line; }
-  ol { list-style: none; padding: 0; }
-  li { display: grid; grid-template-columns: 2rem 3rem 1fr auto; gap: .75rem; align-items: center;
-       padding: .5rem 0; border-bottom: 1px solid var(--line); }
-  li img, .noart { width: 3rem; height: 3rem; border-radius: .25rem; background: var(--soft); }
-  .song { min-width: 0; overflow-wrap: anywhere; }
-  .status { text-align: right; }
-  .status button { padding: .2rem .7rem; margin-left: .35rem; }
-  #drop { border: 2px dashed var(--line); border-radius: .75rem; padding: 2rem 1rem; text-align: center; }
-  #drop.over { border-color: var(--accent); background: var(--soft); }
-  @media (max-width: 34rem) { li { grid-template-columns: 2rem 3rem 1fr; } .status { grid-column: 3; text-align: left; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 1rem; padding: 1.25rem; margin-top: 1rem; }
+  .card input { background: var(--bg); }
+  .card h2 { font-size: 1.15rem; }
+  .card li { margin: .4rem 0; }
+  .card li button { padding: .15rem .6rem; }
+  #signedin { color: var(--done); font-size: .9rem; }
+
+  .title { margin-top: 2rem; }
+  #toolbar { position: sticky; top: 0; z-index: 1; background: var(--bg); padding: .75rem 0; border-bottom: 1px solid var(--line); }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+  .row .grow { flex: 1; }
+  progress { display: block; width: 100%; height: .4rem; margin: .35rem 0 .75rem; accent-color: var(--accent); }
+  .filter { border-radius: 2rem; padding: .25rem .8rem; }
+  .filter[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+
+  #tracks { list-style: none; padding: 0; margin: 0; }
+  #tracks li { display: grid; grid-template-columns: 2rem 3.5rem minmax(0, 1fr) auto; gap: .9rem; align-items: center;
+               padding: .65rem .25rem; border-bottom: 1px solid var(--line); scroll-margin-top: 10rem; }
+  li img, .noart { width: 3.5rem; height: 3.5rem; border-radius: .5rem; background: var(--line); object-fit: cover; }
+  .song { overflow-wrap: anywhere; }
+  .status { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .4rem; }
+  .status .button, .status button { padding: .25rem .75rem; font-size: .9rem; text-decoration: none; }
+  .done { color: var(--done); }
+  .check { max-width: 16rem; text-align: right; overflow-wrap: anywhere; font-size: .9rem; }
+  @media (max-width: 36rem) {
+    #tracks li { grid-template-columns: 1.5rem 3.5rem minmax(0, 1fr); }
+    .status { grid-column: 3; justify-content: flex-start; }
+    .check { text-align: left; }
+  }
+
+  #toast { position: fixed; z-index: 3; left: 50%; bottom: 1rem; transform: translateX(-50%); width: min(34rem, calc(100% - 2rem));
+           display: flex; align-items: flex-start; gap: .75rem; background: var(--card); border: 1px solid var(--accent);
+           border-radius: .75rem; padding: .75rem 1rem; box-shadow: 0 .5rem 1.5rem #0004; }
+  /* Kept in the accessibility tree while empty, so the next message is announced. */
+  #toast.empty { opacity: 0; pointer-events: none; }
+  #message { flex: 1; margin: 0; white-space: pre-line; overflow-wrap: anywhere; max-height: 30vh; overflow-y: auto; }
+  #overlay { position: fixed; inset: .75rem; z-index: 2; display: none; place-items: center; pointer-events: none;
+             border: 3px dashed var(--accent); border-radius: 1rem; background: light-dark(#fffd, #111114dd); font-size: 1.4rem; }
+  body.over #overlay { display: grid; }
 </style>
 </head>
 <body>
-<main>
+<header>
   <h1>Playlist Organizer</h1>
+  <span id="signedin" hidden>● Connected to Spotify</span>
+</header>
 
-  <form id="signin" action="/login">
-    <label for="client">Spotify client ID</label>
-    <input type="text" id="client" name="client_id" required pattern="[A-Za-z0-9]+" autocomplete="off">
-    <button>Sign in</button>
-  </form>
-  <p id="signedin" class="muted" hidden>Signed in to Spotify.</p>
+<main>
+  <section id="signin" class="card" aria-labelledby="signinhead" hidden>
+    <h2 id="signinhead">Connect Spotify</h2>
+    <details id="steps">
+      <summary>How to get a client ID (once, needs Premium)</summary>
+      <ol>
+        <li>Open the <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noreferrer">Spotify developer dashboard</a> and choose <b>Create app</b>.</li>
+        <li>Use any name and description. Add this redirect URI: <code id="redirect">http://127.0.0.1:8765/callback</code> <button type="button" id="copy">Copy</button></li>
+        <li>Tick <b>Web API</b>, save, and copy the <b>Client ID</b>. You do not need the client secret.</li>
+      </ol>
+    </details>
+    <form action="/login">
+      <label for="client">Spotify client ID</label>
+      <input type="text" id="client" name="client_id" required pattern="[A-Za-z0-9]+" autocomplete="off">
+      <button class="primary">Sign in</button>
+    </form>
+  </section>
 
   <form id="load">
-    <input type="text" id="link" aria-label="Spotify playlist link" placeholder="Paste a playlist link" required>
-    <button id="loadbutton">Load</button>
+    <input type="text" id="link" aria-label="Spotify playlist link" placeholder="Paste a Spotify playlist link" required>
+    <button id="loadbutton" class="primary">Load</button>
   </form>
 
-  <p id="message" role="status"></p>
-
-  <section id="playlist" hidden>
-    <h2 id="name"></h2>
-    <p id="summary" class="muted"></p>
-    <p id="path" class="muted"></p>
-    <ol id="tracks"></ol>
-    <div id="drop">
-      <p>Drop your audio files here</p>
-      <button type="button" id="pick">Choose files</button>
-      <input type="file" id="picker" multiple accept=".mp3,.m4a,.flac,.ogg" hidden>
+  <section id="playlist" aria-labelledby="name" hidden>
+    <div class="title">
+      <h2 id="name"></h2>
+      <p id="path" class="muted"></p>
+      <p id="skipped" class="muted"></p>
     </div>
+    <div id="toolbar">
+      <div class="row">
+        <span id="summary" class="grow"></span>
+        <button type="button" id="pick" class="primary">Add files</button>
+        <input type="file" id="picker" multiple accept=".mp3,.m4a,.flac,.ogg" hidden>
+      </div>
+      <progress id="progress" aria-labelledby="summary"></progress>
+      <div class="row" role="group" aria-label="Show songs">
+        <button type="button" class="filter" data-filter="all" aria-pressed="true"></button>
+        <button type="button" class="filter" data-filter="missing" aria-pressed="false"></button>
+        <button type="button" class="filter" data-filter="check" aria-pressed="false"></button>
+        <span class="grow"></span>
+        <span class="muted">or drop files anywhere</span>
+      </div>
+    </div>
+    <ol id="tracks"></ol>
+    <p id="nothing" class="muted card" hidden></p>
   </section>
 </main>
+
+<div id="toast" class="empty">
+  <p id="message" role="status"></p>
+  <button type="button" id="dismiss" aria-label="Dismiss message">✕</button>
+</div>
+<div id="overlay" aria-hidden="true">Drop to add your files</div>
+
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
-let shown = "", timer;
+const filters = document.querySelectorAll(".filter");
+let shown = "", shownId = "", filter = "all", timer;
 
 // Song and playlist names are untrusted: they only ever reach the page as text.
 function el(tag, text, props) {
@@ -71,7 +142,11 @@ function el(tag, text, props) {
   if (text) node.textContent = text;
   return Object.assign(node, props);
 }
-const say = text => { $("message").textContent = text; };
+function say(text) {
+  $("message").textContent = text;
+  $("toast").classList.toggle("empty", !text);
+  $("dismiss").disabled = !text;
+}
 
 async function api(path, options = {}) {
   let response;
@@ -88,9 +163,9 @@ async function api(path, options = {}) {
 function status(track, pending) {
   const cell = el("div", "", {className: "status"});
   if (track.in_folder) {
-    cell.append("✓ In folder");
+    cell.append(el("span", "✓ In folder", {className: "done"}));
   } else if (pending) {
-    cell.append(el("div", "Check this match: " + pending.name));
+    cell.append(el("span", "Is this it? " + pending.name, {className: "check"}));
     for (const [label, position] of [["Yes", track.position], ["No", null]]) {
       const button = el("button", label, {type: "button", id: label + track.position});
       button.setAttribute("aria-label", `${label}, for ${track.title}`);
@@ -98,11 +173,24 @@ function status(track, pending) {
       cell.append(button);
     }
   } else {
-    cell.append("Buy: ");
-    if (track.itunes) cell.append(el("a", "iTunes", {href: track.itunes, target: "_blank", rel: "noreferrer", id: "i" + track.position}), " · ");
-    cell.append(el("a", "Bandcamp", {href: track.bandcamp, target: "_blank", rel: "noreferrer", id: "b" + track.position}));
+    cell.append(el("span", "Buy", {className: "muted"}));
+    for (const [store, url, key] of [["iTunes", track.itunes, "i"], ["Bandcamp", track.bandcamp, "b"]]) {
+      if (!url) continue;
+      const link = el("a", store, {className: "button", href: url, target: "_blank", rel: "noreferrer", id: key + track.position});
+      link.setAttribute("aria-label", `Buy ${track.title} on ${store}`);
+      cell.append(link);
+    }
   }
   return cell;
+}
+
+function applyFilter() {
+  const rows = [...$("tracks").children];
+  for (const row of rows) row.hidden = filter !== "all" && !row.dataset[filter];
+  for (const button of filters) button.setAttribute("aria-pressed", button.dataset.filter === filter);
+  $("nothing").hidden = rows.some(row => !row.hidden);
+  $("nothing").textContent = {all: "This playlist has no songs to show.",
+    missing: "Every song is in the folder.", check: "No matches are waiting for you."}[filter];
 }
 
 function render(state) {
@@ -116,22 +204,33 @@ function render(state) {
   const next = JSON.stringify(playlist && [playlist, state.pending]);
   if (!playlist || next === shown) return;
   shown = next;
+  if (playlist.id !== shownId) { shownId = playlist.id; filter = "all"; }
   const focused = document.activeElement.id;
+  const pendingFor = track => state.pending.find(p => p.position === track.position);
+  const songs = playlist.tracks.length;
+  const have = playlist.tracks.filter(t => t.in_folder).length;
+  const toCheck = playlist.tracks.filter(t => !t.in_folder && pendingFor(t)).length;
   $("name").textContent = playlist.name;
-  const songs = playlist.tracks.length, have = playlist.tracks.filter(t => t.in_folder).length;
-  $("summary").textContent = `${songs} songs · ${have} in folder` +
-    (playlist.skipped ? ` · ${playlist.skipped} skipped (local files, podcasts or removed songs)` : "");
-  $("path").textContent = playlist.path;
+  $("path").textContent = "Saved to " + playlist.path;
+  $("skipped").textContent = playlist.skipped
+    ? `${playlist.skipped} skipped (local files, podcasts or removed songs)` : "";
+  $("summary").textContent = `${have} of ${songs} in folder`;
+  Object.assign($("progress"), {max: songs || 1, value: have});
+  const labels = {all: `All ${songs}`, missing: `Missing ${songs - have}`, check: `To check ${toCheck}`};
+  for (const button of filters) button.textContent = labels[button.dataset.filter];
   $("tracks").replaceChildren(...playlist.tracks.map(track => {
     const row = el("li");
+    const pending = pendingFor(track);
+    if (!track.in_folder) row.dataset.missing = "1";
+    if (!track.in_folder && pending) row.dataset.check = "1";
     const art = track.art_url && track.art_url.startsWith("https://")
       ? el("img", "", {src: track.art_url, alt: "", loading: "lazy"}) : el("div", "", {className: "noart"});
     const song = el("div", "", {className: "song"});
     song.append(el("div", track.title), el("div", track.artist, {className: "muted"}));
-    row.append(el("span", String(track.position), {className: "muted"}), art, song,
-               status(track, state.pending.find(p => p.position === track.position)));
+    row.append(el("span", String(track.position), {className: "muted"}), art, song, status(track, pending));
     return row;
   }));
+  applyFilter();
   if (focused) $(focused)?.focus();
 }
 
@@ -166,7 +265,17 @@ async function addFiles(list) {
 }
 
 $("client").value = localStorage.getItem("client_id") || "";
-$("signin").onsubmit = () => localStorage.setItem("client_id", $("client").value.trim());
+$("steps").open = !$("client").value || location.hash !== "";
+$("signin").querySelector("form").onsubmit = () => localStorage.setItem("client_id", $("client").value.trim());
+$("copy").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($("redirect").textContent);
+    say("Redirect URI copied.");
+  } catch {
+    say("Could not copy. Select the address and copy it yourself.");
+  }
+};
+$("dismiss").onclick = () => say("");
 
 $("load").onsubmit = async event => {
   event.preventDefault();
@@ -182,15 +291,24 @@ $("load").onsubmit = async event => {
   $("loadbutton").disabled = false;
 };
 
+for (const button of filters) button.onclick = () => { filter = button.dataset.filter; applyFilter(); };
 $("pick").onclick = () => $("picker").click();
 $("picker").onchange = async () => { await addFiles([...$("picker").files]); $("picker").value = ""; };
-// Catch drops anywhere, so a near miss does not make the browser open the file.
-addEventListener("dragover", e => { e.preventDefault(); $("drop").classList.add("over"); });
-addEventListener("dragleave", e => { if (!e.relatedTarget) $("drop").classList.remove("over"); });
-addEventListener("drop", e => {
+
+// Catch file drops anywhere, so a near miss does not make the browser open the file.
+const hasFiles = e => e.dataTransfer.types.includes("Files");
+addEventListener("dragover", e => {
+  if (!hasFiles(e)) return;
   e.preventDefault();
-  $("drop").classList.remove("over");
-  if (!$("playlist").hidden) addFiles([...e.dataTransfer.files]);
+  if (!$("playlist").hidden) document.body.classList.add("over");
+});
+addEventListener("dragleave", e => { if (!e.relatedTarget) document.body.classList.remove("over"); });
+addEventListener("drop", e => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  document.body.classList.remove("over");
+  if ($("playlist").hidden) say("Load a playlist first, then drop your files.");
+  else addFiles([...e.dataTransfer.files]);
 });
 
 say({"#bad-client": "That client ID does not look right. Copy it from your Spotify developer app.",
