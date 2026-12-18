@@ -53,9 +53,14 @@ def _track_name(track: Track, width: int) -> str:
     return f"{track.position:0{width}d} - {safe_name(track.artist)} - {safe_name(track.title)}"
 
 
-def is_filed(track: Track, folder: Path, width: int = 2) -> bool:
+def filed_name(track: Track, folder: Path, width: int = 2) -> str | None:
     name = _track_name(track, width)
-    return any((folder / (name + suffix)).is_file() for suffix in AUDIO_SUFFIXES)
+    return next((name + suffix for suffix in sorted(AUDIO_SUFFIXES)
+                 if (folder / (name + suffix)).is_file()), None)
+
+
+def is_filed(track: Track, folder: Path, width: int = 2) -> bool:
+    return filed_name(track, folder, width) is not None
 
 
 def file_track(src: Path, track: Track, folder: Path, width: int = 2) -> Path | None:

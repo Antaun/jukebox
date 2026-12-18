@@ -348,3 +348,23 @@ def test_close_clears_the_screen_and_stays_cleared_after_restart(start, tmp_path
     assert status == 200 and view["playlist"] is None
     assert (tmp_path / "data" / f"{PID}.json").exists()  # saved playlist is kept
     assert call(start(), "GET", "/api/playlist")[1]["playlist"] is None
+
+
+def test_saved_playlists_are_listed_and_can_be_reopened(start, tmp_path):
+    save_state(tmp_path)
+    app = start()
+    upload(app, "Band%20-%20Song.mp3")
+    view = call(app, "GET", "/api/playlist")[1]
+    assert view["playlists"] == [{"id": PID, "name": "Mix", "have": 1, "total": 1}]
+    assert view["playlist"]["tracks"][0]["file"] == "01 - Band - Song.mp3"
+    post(app, "/api/close", {})
+    assert post(app, "/api/open", {"id": OTHER})[0] == 404
+    assert post(app, "/api/open", {"id": "../current"})[0] == 404
+    assert post(app, "/api/open", {"id": PID})[1]["playlist"]["name"] == "Mix"
+
+
+def test_bundled_fonts_are_served_and_nothing_else(start):
+    app = start()
+    status, body, headers = call(app, "GET", "/fonts/dm-mono-latin-400-normal.woff2")
+    assert status == 200 and body[:4] == b"wOF2" and headers["Content-Type"] == "font/woff2"
+    assert call(app, "GET", "/fonts/../server.py")[0] == 404

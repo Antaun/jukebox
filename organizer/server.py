@@ -26,6 +26,7 @@ LIMIT = 200 * 1024 * 1024
 LOOKUP_EVERY = 3.0  # 20 iTunes lookups a minute
 LOOKUP_BACKOFF = 60.0
 PAGE = Path(__file__).parent / "static" / "index.html"
+FONTS = {f"/fonts/{p.name}": p for p in PAGE.parent.glob("fonts/*.woff2")}
 CSP = ("default-src 'self'; img-src https:; script-src 'unsafe-inline'; "
        "style-src 'unsafe-inline'; frame-ancestors 'none'")
 
@@ -142,11 +143,21 @@ class App(ThreadingHTTPServer):
     def in_folder(self, state: dict, row: dict) -> bool:
         return files.is_filed(_track(row), self.music_dir / state["folder"], _width(state))
 
+    def playlists(self) -> list[dict]:
+        # shortcut: checks every saved song on each call; cache the counts past a few dozen playlists.
+        saved = filter(None, (self.state_for(p.stem) for p in self.data_dir.glob("*.json")))
+        return sorted(({"id": s["id"], "name": s["name"], "total": len(s["tracks"]),
+                        "have": sum(self.in_folder(s, row) for row in s["tracks"])}
+                       for s in saved), key=lambda s: s["name"].casefold())
+
     def view(self) -> dict:
         state = self.current
-        result = {"signed_in": bool(self.token), "playlist": None, "pending": []}
+        result = {"signed_in": bool(self.token), "playlist": None, "pending": [],
+                  "playlists": self.playlists()}
         if state:
-            rows = [{**row, "in_folder": self.in_folder(state, row),
+            folder, width = self.music_dir / state["folder"], _width(state)
+            rows = [{**row, "file": files.filed_name(_track(row), folder, width),
+                     "in_folder": self.in_folder(state, row),
                      "bandcamp": store.bandcamp_url(_track(row))} for row in state["tracks"]]
             for uid, p in list(self.pending.items()):
                 if p["pid"] == state["id"] and any(
@@ -268,15 +279,20 @@ class Handler(BaseHTTPRequestHandler):
                                      "the music folder can be written to."}, 500)
 
     def do_GET(self):
-        self.handle_request({"/": self.page, "/login": self.log_in, "/callback": self.callback,
+        self.handle_request({**dict.fromkeys(FONTS, self.font),
+                             "/": self.page, "/login": self.log_in, "/callback": self.callback,
                              "/api/playlist": self.get_playlist})
 
     def do_POST(self):
         self.handle_request({"/api/playlist": self.load_playlist, "/api/files": self.add_file,
-                             "/api/confirm": self.confirm, "/api/close": self.close_playlist})
+                             "/api/confirm": self.confirm, "/api/close": self.close_playlist,
+                             "/api/open": self.open_playlist})
 
     def page(self):
         self.reply(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+
+    def font(self):
+        self.reply(200, FONTS[urlsplit(self.path).path].read_bytes(), "font/woff2")
 
     def log_in(self):
         client_id = self.query.get("client_id", "").strip()
@@ -357,6 +373,18 @@ class Handler(BaseHTTPRequestHandler):
         with app.lock:
             (app.data_dir / "current").unlink(missing_ok=True)
             app.current = None
+            view = app.view()
+        self.send_json(view)
+
+    def open_playlist(self):
+        pid = self.read_json().get("id")
+        app = self.server
+        with app.lock:
+            state = app.load_state(pid) if isinstance(pid, str) else None
+            if not state:
+                raise Fail(404, "That playlist is no longer saved. Load its link again.")
+            (app.data_dir / "current").write_text(pid)
+            app.current = state
             view = app.view()
         self.send_json(view)
 

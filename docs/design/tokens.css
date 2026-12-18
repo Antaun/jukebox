@@ -1,0 +1,60 @@
+/* Jukebox design tokens. Source of truth for color, type, spacing, borders, shadows.
+   Fonts (Google Fonts): Archivo 400-900, DM Mono 400/500, Fraunces italic 800.
+   Local copies for offline use are in ./fonts */
+
+:root {
+  /* ---- Color ---- */
+  --paper:        #F1EDE4;  /* app background, main area */
+  --paper-raised: #FFF8EA;  /* inputs, cards sitting on paper */
+  --ink:          #16140F;  /* text, borders, sidebar background, primary button */
+  --muted:        #5C574B;  /* secondary text on paper (6:1 on --paper) */
+  --muted-on-ink: #B5AE9F;  /* secondary text on --ink */
+  --rule:         #CFC8B8;  /* hairline row dividers on paper */
+  --track:        #D9D2C1;  /* empty progress track, scrollbar track */
+  --slot-dash:    #7A7466;  /* dashed outline of an empty file slot */
+  --accent:       #FF5A3C;  /* FILLS ONLY: progress, check boxes, shadows, active CTA. Text on it is --ink. */
+  --accent-text:  #E8431A;  /* accent for LARGE text only (stamp, big numerals). 3.5:1 on paper */
+  --accent-tint:  #FFE9E1;  /* row highlight for "check match" */
+  --accent-tint-strong: #FFE3DA; /* pill / stat-box fill for "check match" */
+
+  /* ---- Type families ---- */
+  --font-ui:   'Archivo', system-ui, sans-serif;
+  --font-mono: 'DM Mono', ui-monospace, monospace;
+  --font-mark: 'Fraunces', Georgia, serif;   /* italic 800, wordmark + step numerals ONLY */
+
+  /* ---- Type scale (size / weight / tracking) ---- */
+  --t-counter:  104px;  /* 900, -0.05em, line-height .9   sorting counter */
+  --t-hero:      76px;  /* 900, -0.04em, line-height .9   "All done." */
+  --t-hero-sm:   62px;  /* 900, -0.035em, line-height .95 start headline */
+  --t-h1:        44px;  /* 900, -0.03em, line-height 1    screen title */
+  --t-wordmark:  32px;  /* Fraunces italic 800, -0.02em */
+  --t-row-title: 15px;  /* 700 */
+  --t-body:      14px;  /* 400-600 */
+  --t-small:     13px;  /* 400-600, artist names, helper copy */
+  --t-chip:      12px;  /* 600, store stickers 11px in dense rows */
+  --t-meta:      11px;  /* mono, UPPERCASE, +0.08 to +0.1em tracking, --muted */
+  --t-mono:      12px;  /* filenames, paths */
+  --t-button:    14px;  /* 800, UPPERCASE, +0.1em tracking */
+
+  /* ---- Layout ---- */
+  --window-w: 1280px;      /* design width; layout is fluid, see DESIGN_SYSTEM.md */
+  --sidebar-w: 240px;
+  --main-pad: 28px 36px 20px 36px;
+  --row-h: 43px;           /* dense track row */
+  --gap-s: 6px;
+  --gap-m: 14px;
+  --gap-l: 22px;
+
+  /* ---- Borders, radius, shadow ---- */
+  --bw-hair: 1px;          /* row dividers */
+  --bw-chip: 1.5px;        /* chips, tabs, search, slots */
+  --bw-struct: 2px;        /* table header rule, drop strip, stat boxes, cards */
+  --radius-box: 0;         /* buttons, inputs, cards, slots are SHARP */
+  --radius-pill: 999px;    /* chips, tabs, secondary buttons */
+  --shadow-btn:  5px 5px 0 var(--accent);  /* hard offset, no blur */
+  --shadow-card: 7px 7px 0 var(--accent);
+
+  /* ---- Focus ---- */
+  --focus-ring: 3px solid var(--accent);
+  --focus-offset: 2px;
+}
