@@ -1,3 +1,4 @@
+import os
 import re
 import shutil
 import unicodedata
@@ -63,19 +64,21 @@ def file_track(src: Path, track: Track, folder: Path, width: int = 2) -> Path | 
     folder.mkdir(parents=True, exist_ok=True)
     if is_filed(track, folder, width):
         return None
-    with src.open("rb") as source:
+    # Hidden and not a final name, so a copy cut short is never taken for a filed song.
+    part = folder / f".{name}.part{src.suffix.lower()}"  # mutagen needs the real suffix
+    part.unlink(missing_ok=True)  # may be linked to a finished file: never write into it
+    try:
+        with src.open("rb") as source, part.open("xb") as out:
+            shutil.copyfileobj(source, out)
         try:
-            out = dest.open("xb")
+            _tag(part, track)
+        except Exception:
+            shutil.copyfile(src, part)  # a half-written tag can damage the copy
+        try:
+            # shortcut: needs hard links (not exFAT); revisit if the folder can be moved.
+            os.link(part, dest)  # unlike rename, refuses to overwrite
         except FileExistsError:
             return None
-        try:
-            with out:
-                shutil.copyfileobj(source, out)
-            try:
-                _tag(dest, track)
-            except Exception:
-                shutil.copyfile(src, dest)  # a half-written tag can damage the copy
-        except BaseException:
-            dest.unlink()  # a partial copy would block every retry
-            raise
+    finally:
+        part.unlink(missing_ok=True)
     return dest

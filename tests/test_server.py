@@ -1,4 +1,7 @@
+import errno
 import json
+import runpy
+import sys
 import threading
 import time
 from dataclasses import asdict
@@ -8,6 +11,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
+import organizer
 from organizer import server, spotify
 from organizer.match import Track
 
@@ -256,6 +260,7 @@ def test_spotify_errors_are_plain(start, monkeypatch, error):
     monkeypatch.setattr(spotify, "fetch_playlist", fail)
     status, body, _ = load(app, PID)
     assert status == 502 and "Spotify" in body["error"]
+    assert "collaborate" not in body["error"]
 
 
 def test_lone_surrogate_does_not_break_state(start, tmp_path):
@@ -287,3 +292,40 @@ def test_lookup_errors_are_retried_not_saved(start, tmp_path, monkeypatch):
     assert "Two" in calls[1]
     assert [t["itunes"] for t in tracks] == [None, "https://itunes/two"]
     assert len(calls) >= 4
+
+
+def test_number_width_is_kept_when_the_playlist_grows(start, tmp_path, monkeypatch):
+    save_state(tmp_path)  # saved before widths were stored
+    app = start()
+    upload(app, "Band%20-%20Song.mp3")
+    reload_with(app, monkeypatch, TRACK, Track(100, "Other", "Band", "", None))
+    assert call(app, "GET", "/api/playlist")[1]["playlist"]["tracks"][0]["in_folder"]
+    upload(app, "Band%20-%20Other.mp3")
+    assert "Mix/100 - Band - Other.mp3" in music(tmp_path)
+
+
+def test_confirmed_song_drops_its_other_waiting_files(start, tmp_path):
+    save_state(tmp_path)
+    app = start()
+    first = upload(app, LIVE)[1]["upload_id"]
+    second = upload(app, LIVE)[1]["upload_id"]
+    assert yes(app, first)[0] == 200
+    assert call(app, "GET", "/api/playlist")[1]["pending"] == []
+    assert list((tmp_path / "data/uploads").iterdir()) == []
+    assert yes(app, second)[0] == 404
+
+
+def test_busy_port_is_a_plain_message(monkeypatch):
+    def busy(*args):
+        raise OSError(errno.EADDRINUSE, "Address already in use")
+
+    monkeypatch.setattr(server, "make_server", busy)
+    with pytest.raises(SystemExit) as stop:
+        server.main()
+    assert str(stop.value) == "Already running, or port 8765 is busy."
+
+
+def test_old_python_gets_a_plain_message(monkeypatch):
+    monkeypatch.setattr(sys, "version_info", (3, 10, 0))
+    with pytest.raises(SystemExit, match=r"3\.11 or newer"):
+        runpy.run_path(organizer.__file__)

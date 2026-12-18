@@ -5,7 +5,7 @@ you already own. Copies are named, tagged and sorted into a folder that matches 
 playlist. It runs on your computer only and never downloads audio.
 
 ## What you need
-- Python 3.11 or newer.
+- Python 3.11+.
 - Spotify Premium (Spotify requires it for a developer app).
 - A free Spotify developer app, set up once:
   1. Open <https://developer.spotify.com/dashboard> and choose **Create app**.
@@ -27,7 +27,6 @@ It opens <http://127.0.0.1:8765> (use that address, not `localhost`). Paste the 
 sign in, paste a playlist link and drop files onto the page. Press Ctrl+C to stop.
 
 ## Good to know
-- Spotify only lists the songs of playlists you own or collaborate on.
 - Copies go to `~/Music/Playlist Organizer/<playlist>/`. Your originals are never moved,
   changed or overwritten.
 - MP3, M4A, FLAC and OGG files up to 200 MB.

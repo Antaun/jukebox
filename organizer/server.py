@@ -1,9 +1,11 @@
 """The local web server: one page and a small JSON API on 127.0.0.1."""
 
+import errno
 import json
 import re
 import secrets
 import shutil
+import sys
 import threading
 import unicodedata
 import uuid
@@ -38,7 +40,8 @@ def _track(row: dict) -> Track:
 
 
 def _width(state: dict) -> int:
-    return max(2, len(str(max((t["position"] for t in state["tracks"]), default=0))))
+    return state.get("width") or max(
+        2, len(str(max((t["position"] for t in state["tracks"]), default=0))))
 
 
 def _folder_key(name: str) -> str:
@@ -127,7 +130,9 @@ class App(ThreadingHTTPServer):
         for row in rows:
             if (key := (row["title"], row["artist"])) in links:
                 row["itunes"] = links[key]
-        state = {"id": pid, "name": name, "skipped": skipped, "tracks": rows,
+        # A new width would rename every song and show filed ones as missing.
+        width = _width(old if old["tracks"] else {"tracks": rows})
+        state = {"id": pid, "name": name, "skipped": skipped, "tracks": rows, "width": width,
                  "folder": old.get("folder") or self.folder_for(pid, name)}
         self.save_state(state)
         (self.data_dir / "current").write_text(pid)
@@ -143,6 +148,11 @@ class App(ThreadingHTTPServer):
         if state:
             rows = [{**row, "in_folder": self.in_folder(state, row),
                      "bandcamp": store.bandcamp_url(_track(row))} for row in state["tracks"]]
+            for uid, p in list(self.pending.items()):
+                if p["pid"] == state["id"] and any(
+                        r["in_folder"] and r["position"] == p["position"] for r in rows):
+                    p["path"].unlink(missing_ok=True)
+                    del self.pending[uid]
             result["playlist"] = {**state, "tracks": rows,
                                   "path": str(self.music_dir / state["folder"])}
             result["pending"] = [
@@ -326,14 +336,16 @@ class Handler(BaseHTTPRequestHandler):
                 app.token = None
                 raise Fail(401, "Your Spotify sign-in expired. Sign in again.")
             if error.code in (403, 404):
-                raise Fail(502, "Spotify would not open that playlist. It only shares "
-                                "playlists you own or collaborate on.")
+                raise Fail(502, "Spotify would not open that playlist. Playlists made by "
+                                "Spotify itself can't be read; private ones need their "
+                                "owner's sign-in.")
             raise Fail(502, f"Spotify returned an error ({error.code}). Try again shortly.")
         except (OSError, ValueError):  # URLError is an OSError
             raise Fail(502, "Could not reach Spotify. Check your connection and try again.")
         except KeyError:
-            raise Fail(502, "Spotify did not send the song list. It only shares the songs "
-                            "of playlists you own or collaborate on.")
+            raise Fail(502, "Spotify would not open that playlist. Playlists made by "
+                            "Spotify itself can't be read; private ones need their "
+                            "owner's sign-in.")
         with app.lock:
             app.set_playlist(pid, name, tracks, skipped)
             view = app.view()
@@ -396,8 +408,13 @@ def make_server(data_dir: Path, music_dir: Path, port: int = 8765) -> ThreadingH
 
 
 def main() -> None:
-    app = make_server(Path(__file__).parent.parent / "data",
-                      Path.home() / "Music" / "Playlist Organizer")
+    try:
+        app = make_server(Path(__file__).parent.parent / "data",
+                          Path.home() / "Music" / "Playlist Organizer")
+    except OSError as error:
+        if error.errno != errno.EADDRINUSE:
+            raise
+        sys.exit("Already running, or port 8765 is busy.")
     url = f"http://127.0.0.1:{app.server_port}"
     print(f"Playlist Organizer is running at {url} (Ctrl+C to stop)")
     webbrowser.open(url)

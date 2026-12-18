@@ -1,10 +1,12 @@
+import os
+import pathlib
 import struct
 
 import mutagen
 import pytest
 from mutagen.ogg import OggPage
 
-from organizer.files import safe_name, read_tags, file_track
+from organizer.files import safe_name, read_tags, file_track, is_filed
 from organizer.match import Track
 
 def test_safe_name():
@@ -111,3 +113,36 @@ def test_m4a_and_ogg_copies_are_tagged(tmp_path, suffix, make):
         ["Song"], ["Bänd"], ["LP"], ["7"]]
     assert b"SOUND" * 20 in out.read_bytes()
     assert src.read_bytes() == make()
+
+def test_killed_copy_is_not_filed_and_does_not_block_a_retry(tmp_path, monkeypatch):
+    class Killed(BaseException):
+        pass
+
+    def die(source, out):
+        out.write(b"au")
+        out.flush()
+        # What a killed daemon thread leaves behind: no cleanup runs.
+        monkeypatch.setattr(pathlib.Path, "unlink", lambda *a, **k: None)
+        raise Killed
+
+    src, track, folder = tmp_path / "in.mp3", Track(1, "S", "A", "", None), tmp_path / "list"
+    src.write_bytes(b"audio")
+    with monkeypatch.context() as m:
+        m.setattr("shutil.copyfileobj", die)
+        with pytest.raises(Killed):
+            file_track(src, track, folder)
+    monkeypatch.undo()
+    assert not is_filed(track, folder)
+    assert file_track(src, track, folder).read_bytes() == b"audio"
+    assert [p.name for p in folder.iterdir()] == ["01 - A - S.mp3"]
+
+def test_leftover_part_linked_to_a_finished_file_cannot_truncate_it(tmp_path):
+    src, folder = tmp_path / "in.mp3", tmp_path / "list"
+    src.write_bytes(b"audio")
+    out = file_track(src, Track(1, "S", "A", "", None), folder)
+    part = folder / ".01 - A - S.part.mp3"
+    os.link(out, part)  # stopped between linking and removing the part
+    out.rename(folder / "kept")
+    src.write_bytes(b"newer")
+    file_track(src, Track(1, "S", "A", "", None), folder)
+    assert (folder / "kept").read_bytes() == b"audio"
