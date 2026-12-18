@@ -1,5 +1,8 @@
+import struct
+
 import mutagen
 import pytest
+from mutagen.ogg import OggPage
 
 from organizer.files import safe_name, read_tags, file_track
 from organizer.match import Track
@@ -56,3 +59,55 @@ def test_failed_copy_leaves_nothing_behind(tmp_path, monkeypatch):
     with pytest.raises(OSError):
         file_track(src, Track(1, "S", "A", "", None), tmp_path / "list")
     assert list((tmp_path / "list").iterdir()) == []
+
+def test_leading_track_number_is_not_the_artist(tmp_path):
+    for stem, expected in [
+        ("01 - Daft Punk - One More Time", ("One More Time", "Daft Punk")),
+        ("01. Daft Punk - One More Time", ("One More Time", "Daft Punk")),
+        ("01 Daft Punk - One More Time", ("One More Time", "Daft Punk")),
+        ("99 - Luftballons", ("Luftballons", "99")),
+        ("50 Cent - In da Club", ("In da Club", "50 Cent")),
+    ]:
+        p = tmp_path / f"{stem}.mp3"
+        p.write_bytes(b"")
+        assert read_tags(p) == expected, stem
+
+def test_same_song_in_another_format_is_not_filed_twice(tmp_path):
+    track = Track(1, "S", "A", "", None)
+    for suffix in (".mp3", ".FLAC"):
+        (tmp_path / f"in{suffix}").write_bytes(b"audio")
+    assert file_track(tmp_path / "in.mp3", track, tmp_path / "list")
+    assert file_track(tmp_path / "in.FLAC", track, tmp_path / "list") is None
+    assert [p.name for p in (tmp_path / "list").iterdir()] == ["01 - A - S.mp3"]
+
+def _atom(name, data):
+    return struct.pack(">I4s", 8 + len(data), name) + data
+
+def _m4a():
+    header = bytes(12) + struct.pack(">II", 44100, 44100) + bytes(4)
+    handler = _atom(b"hdlr", bytes(8) + b"soun" + bytes(13))
+    trak = _atom(b"trak", _atom(b"mdia", _atom(b"mdhd", header) + handler))
+    return (_atom(b"ftyp", b"M4A " + bytes(4) + b"M4A mp42isom")
+            + _atom(b"moov", trak) + _atom(b"mdat", b"SOUND" * 20))
+
+def _ogg():
+    ident = b"\x01vorbis" + struct.pack("<IBIiiiBB", 0, 1, 44100, 0, 128000, 0, 0xB8, 1)
+    comment = b"\x03vorbis" + struct.pack("<I", 4) + b"test" + struct.pack("<I", 0) + b"\x01"
+    data = b""
+    for i, packets in enumerate([[ident], [comment, b"\x05vorbis" + bytes(20)], [b"SOUND" * 20]]):
+        page = OggPage()
+        page.serial, page.sequence, page.packets = 1, i, packets
+        page.first, page.last, page.position = i == 0, i == 2, 44100 if i == 2 else 0
+        data += page.write()
+    return data
+
+@pytest.mark.parametrize("suffix, make", [(".m4a", _m4a), (".ogg", _ogg)])
+def test_m4a_and_ogg_copies_are_tagged(tmp_path, suffix, make):
+    src = tmp_path / f"in{suffix}"
+    src.write_bytes(make())
+    out = file_track(src, Track(7, "Song", "Bänd", "LP", None), tmp_path / "list")
+    tags = mutagen.File(out, easy=True)
+    assert [tags[k] for k in ("title", "artist", "album", "tracknumber")] == [
+        ["Song"], ["Bänd"], ["LP"], ["7"]]
+    assert b"SOUND" * 20 in out.read_bytes()
+    assert src.read_bytes() == make()

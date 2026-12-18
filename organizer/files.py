@@ -1,3 +1,4 @@
+import re
 import shutil
 import unicodedata
 from pathlib import Path
@@ -7,6 +8,9 @@ import mutagen
 from organizer.match import Track
 
 AUDIO_SUFFIXES = {".mp3", ".m4a", ".flac", ".ogg"}
+# A bare number ("50 Cent") is an artist; a track number has punctuation or a leading zero,
+# and "Artist - Title" must still follow it.
+_TRACK_NUMBER = re.compile(r"^(?:\d{1,3}\s*[-._)]\s+|0\d\s+)(?=.+ - .)")
 
 
 def safe_name(text: str) -> str:
@@ -23,7 +27,7 @@ def read_tags(path: Path) -> tuple[str, str]:
         tags = mutagen.File(path, easy=True) or {}
     except Exception:  # damaged files raise many types; the name still works
         tags = {}
-    parts = path.stem.split(" - ", 1)
+    parts = _TRACK_NUMBER.sub("", path.stem).split(" - ", 1)
     artist, title = parts if len(parts) == 2 else ("", path.stem)
     return (tags.get("title") or [title])[0], (tags.get("artist") or [artist])[0]
 
@@ -46,6 +50,8 @@ def file_track(src: Path, track: Track, folder: Path, width: int = 2) -> Path | 
     name = f"{track.position:0{width}d} - {safe_name(track.artist)} - {safe_name(track.title)}"
     dest = folder / (name + src.suffix.lower())
     folder.mkdir(parents=True, exist_ok=True)
+    if any((folder / (name + suffix)).exists() for suffix in AUDIO_SUFFIXES):
+        return None
     with src.open("rb") as source:
         try:
             out = dest.open("xb")
