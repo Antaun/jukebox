@@ -2,8 +2,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from organizer.match import Track
-from organizer.store import bandcamp_url, itunes_url
+from jukebox.match import Track
+from jukebox.store import bandcamp_url, itunes_url
 
 T = Track(1, "Song & Dance", "A", "", None)
 
@@ -45,8 +45,8 @@ def test_incomplete_results_are_skipped():
 
 
 def test_search_links_carry_artist_and_title():
-    from organizer import store
-    from organizer.match import Track
+    from jukebox import store
+    from jukebox.match import Track
 
     track = Track(1, "A&B #1", "Band", "", None)
     assert store.beatport_url(track) == "https://www.beatport.com/search?q=Band+A%26B+%231"

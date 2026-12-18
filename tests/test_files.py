@@ -6,8 +6,8 @@ import mutagen
 import pytest
 from mutagen.ogg import OggPage
 
-from organizer.files import safe_name, read_tags, file_track, is_filed
-from organizer.match import Track
+from jukebox.files import safe_name, read_tags, file_track, is_filed
+from jukebox.match import Track
 
 def test_safe_name():
     for bad in ["../../etc/passwd", "a/b\\c", "..", "", "x" * 300, "é" * 300, "a\0b\n", "\ud800"]:

@@ -1,7 +1,7 @@
 from collections.abc import Callable
 from urllib.parse import urlencode
 
-from organizer.match import Track, classify
+from jukebox.match import Track, classify
 
 
 def bandcamp_url(track: Track) -> str:

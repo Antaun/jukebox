@@ -7,7 +7,7 @@ import re
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-from organizer.match import Track
+from jukebox.match import Track
 
 REDIRECT_URI = "http://127.0.0.1:8765/callback"
 SCOPES = "playlist-read-private playlist-read-collaborative"

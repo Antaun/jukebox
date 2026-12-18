@@ -1,4 +1,4 @@
-# Playlist Organizer
+# Jukebox
 
 Paste a Spotify playlist link, see where to buy each song, and drop in the audio files
 you already own. Copies are named, tagged and sorted into a folder that matches the
@@ -21,14 +21,14 @@ From this folder:
 
 ## Run
 
-    .venv/bin/python -m organizer.server
+    .venv/bin/python -m jukebox.server
 
 It opens <http://127.0.0.1:8765> (use that address, not `localhost`). Paste the client ID,
 sign in, paste a playlist link and drop files onto the page. Check the matches, then press
 **Sort** to copy them into the folder. Press Ctrl+C to stop.
 
 ## Good to know
-- Copies go to `~/Music/Playlist Organizer/<playlist>/`. Your originals are never moved,
+- Copies go to `~/Music/Jukebox/<playlist>/`. Your originals are never moved,
   changed or overwritten.
 - MP3, M4A, FLAC and OGG files up to 200 MB.
 - Files waiting for Sort are forgotten when you stop the app. Add them again.

@@ -4,8 +4,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from organizer import spotify
-from organizer.spotify import playlist_id, parse_items
+from jukebox import spotify
+from jukebox.spotify import playlist_id, parse_items
 
 
 def test_playlist_id():

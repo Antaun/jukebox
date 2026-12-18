@@ -20,8 +20,8 @@ from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import urlopen
 
-from organizer import files, spotify, store
-from organizer.match import Track, classify, normalize
+from jukebox import files, spotify, store
+from jukebox.match import Track, classify, normalize
 
 LIMIT = 200 * 1024 * 1024
 LOOKUP_EVERY = 3.0  # 20 iTunes lookups a minute
@@ -291,7 +291,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if self.headers.get("Host") != f"127.0.0.1:{self.server.server_port}":
                 raise Fail(403, f"Open http://127.0.0.1:{self.server.server_port}")
-            if self.command == "POST" and self.headers.get("X-Organizer") != "1":
+            if self.command == "POST" and self.headers.get("X-Jukebox") != "1":
                 raise Fail(403, "Request refused.")
             if url.path not in routes:
                 raise Fail(404, "Not found.")
@@ -521,13 +521,13 @@ def make_server(data_dir: Path, music_dir: Path, port: int = 8765) -> ThreadingH
 def main() -> None:
     try:
         app = make_server(Path(__file__).parent.parent / "data",
-                          Path.home() / "Music" / "Playlist Organizer")
+                          Path.home() / "Music" / "Jukebox")
     except OSError as error:
         if error.errno != errno.EADDRINUSE:
             raise
         sys.exit("Already running, or port 8765 is busy.")
     url = f"http://127.0.0.1:{app.server_port}"
-    print(f"Playlist Organizer is running at {url} (Ctrl+C to stop)")
+    print(f"Jukebox is running at {url} (Ctrl+C to stop)")
     webbrowser.open(url)
     try:
         app.serve_forever()

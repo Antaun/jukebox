@@ -6,7 +6,7 @@ from pathlib import Path
 
 import mutagen
 
-from organizer.match import Track
+from jukebox.match import Track
 
 AUDIO_SUFFIXES = {".mp3", ".m4a", ".flac", ".ogg"}
 # A bare number ("50 Cent") is an artist; a track number has punctuation or a leading zero,

@@ -1,4 +1,4 @@
-# Playlist Organizer: design (draft for approval)
+# Jukebox: design (draft for approval)
 
 ## Why
 You want your playlists as files you own, without a command line. The app shows what's in a playlist, where to get each song, and files what you get into a matching folder.

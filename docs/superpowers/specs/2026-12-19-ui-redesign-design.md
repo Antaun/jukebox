@@ -14,6 +14,6 @@ Goal: simple, modern, intuitive. One plain page, no new libraries; matching and 
 - Larger artwork, one accent color, follows the system light/dark setting.
 
 ## Plan
-1. Rewrite organizer/static/index.html.
+1. Rewrite jukebox/static/index.html.
 2. Check in a browser with sample data (temporary folders, light, dark, narrow).
 3. Run tests, commit.

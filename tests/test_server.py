@@ -12,13 +12,13 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-import organizer
-from organizer import server, spotify
-from organizer.match import Track
+import jukebox
+from jukebox import server, spotify
+from jukebox.match import Track
 
 PID, OTHER = "A" * 22, "B" * 22
 TRACK = Track(1, "Song", "Band", "Album", None)
-POST = {"X-Organizer": "1"}
+POST = {"X-Jukebox": "1"}
 
 
 @pytest.fixture(autouse=True)
@@ -213,7 +213,7 @@ def test_switch_during_upload_keeps_target(start, tmp_path, monkeypatch):
     app = start()
     conn = HTTPConnection("127.0.0.1", app.server_port, timeout=10)
     conn.putrequest("POST", "/api/files?name=Band%20-%20Song.mp3")
-    conn.putheader("X-Organizer", "1")
+    conn.putheader("X-Jukebox", "1")
     conn.putheader("Content-Length", "8")
     conn.endheaders(b"half")
     for _ in range(500):
@@ -359,7 +359,7 @@ def test_really_busy_port_raises_oserror(tmp_path):
 def test_old_python_gets_a_plain_message(monkeypatch):
     monkeypatch.setattr(sys, "version_info", (3, 10, 0))
     with pytest.raises(SystemExit, match=r"3\.11 or newer"):
-        runpy.run_path(organizer.__file__)
+        runpy.run_path(jukebox.__file__)
 
 
 def test_close_clears_the_screen_and_stays_cleared_after_restart(start, tmp_path):

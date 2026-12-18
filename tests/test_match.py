@@ -1,4 +1,4 @@
-from organizer.match import Track, classify, normalize
+from jukebox.match import Track, classify, normalize
 
 def t(title, artist="Daft Punk"):
     return Track(1, title, artist, "", None)
