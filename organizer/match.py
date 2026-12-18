@@ -43,7 +43,7 @@ def _strip_latin_accents(text: str) -> str:
 
 def normalize(text: str) -> str:
     text = _FEET.sub(r"\1\2ft", unicodedata.normalize("NFKC", text).casefold())
-    text = _strip_latin_accents(text).replace("#", " sharp ").replace("♯", " sharp ")
+    text = text.replace("#", " sharp ").replace("♯", " sharp ")
     text = _FEAT.sub(lambda m: " " + " ".join(_VERSION.findall(m[0])) + " ", text)
     # Not \W: it drops combining marks (Hindi, Thai vowels), merging different titles.
     return " ".join(
@@ -63,11 +63,15 @@ def classify(title: str, artist: str, track: Track) -> Literal["exact", "check",
     if not a or not b:
         return "none"
     if a == b:
-        by = normalize(artist) or _as_written(artist)
-        same = by and by == (normalize(track.artist) or _as_written(track.artist))
+        by = _strip_latin_accents(normalize(artist) or _as_written(artist))
+        theirs = normalize(track.artist) or _as_written(track.artist)
+        same = by and by == _strip_latin_accents(theirs)
         return "exact" if same else "check"
     if not words or not other:
         return "none"
+    # Accents can change a title's meaning ("Año", "Ano"): near enough to ask, never exact.
+    a, b = _strip_latin_accents(a), _strip_latin_accents(b)
+    words, other = a.split(), b.split()
     n = min(len(words), len(other))
     if words[:n] == other[:n] or SequenceMatcher(None, a, b).ratio() >= 0.8:
         return "check"

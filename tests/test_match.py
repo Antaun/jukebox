@@ -69,9 +69,13 @@ def test_symbol_names_compare_as_written():
     assert classify("Song", "", t("Song", "")) == "check"
     assert classify(" ", "A", t("", "A")) == "none"
 
-def test_latin_accents_ignored():
+def test_latin_accents_ignored_in_artists_only():
     assert classify("Halo", "Beyonce", t("Halo", "Beyoncé")) == "exact"
-    assert classify("Cafe\u0301", "A", t("Cafe", "A")) == "exact"
+    assert classify("Halo", "Beyonce\u0301", t("Halo", "Beyonce")) == "exact"
+    for a, b in (("Año", "Ano"), ("Cafe\u0301", "Cafe"), ("Más", "Mas")):
+        assert classify(a, "A", t(b, "A")) == "check", a
+        assert classify(b, "A", t(a, "A")) == "check", a
+    assert classify("Cafe\u0301", "A", t("Café", "A")) == "exact"
 
 def test_other_scripts_keep_their_marks():
     for a, b in (("कि", "की"), ("กิน", "กีน"), ("か", "が"), ("は", "ぱ")):
