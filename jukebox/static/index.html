@@ -69,6 +69,8 @@
   .field input { flex: 1; min-width: 0; padding: 18px 20px; font: 16px var(--font-mono); }
   .field input::placeholder { color: var(--muted); }
   .field button { background: var(--ink); color: var(--paper); font-weight: 800; letter-spacing: .12em; padding: 0 28px; }
+  .apple { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .apple select { min-width: 0; max-width: 100%; border: 1.5px solid var(--ink); background: var(--paper-raised); font: 14px var(--font-ui); padding: 7px; }
   .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; border-top: 2px dashed var(--ink); padding-top: 22px; list-style: none; }
   .steps b { display: block; }
   .steps .numeral { font: italic 800 40px/1 var(--font-mark); color: var(--accent-text); }
@@ -285,6 +287,10 @@
         <input type="text" id="link" aria-label="Spotify or YouTube Music playlist link" placeholder="Spotify or YouTube Music playlist link" required>
         <button id="loadbutton">FETCH</button>
       </form>
+      <div class="apple">
+        <button type="button" id="apple" class="pill">Choose from Apple Music</button>
+        <select id="applelists" aria-label="Apple Music playlist" hidden></select>
+      </div>
       <ol class="steps">
         <li><span class="numeral" aria-hidden="true">1</span><b>See where to buy</b><p>Every song gets store stickers. Click one to open the shop.</p></li>
         <li><span class="numeral" aria-hidden="true">2</span><b>Drop what you own</b><p>Drag in files or a whole folder. Each one is matched to a track.</p></li>
@@ -820,6 +826,26 @@ $("keyform").onsubmit = async event => {
   event.preventDefault();
   await show("/api/youtube-key", {key: $("key").value});
   if (state.youtube) $("key").value = "";
+};
+
+$("apple").onclick = async () => {
+  $("apple").disabled = true;
+  say("Reading Music… If macOS asks, allow Jukebox to control Music.");
+  try {
+    const {playlists} = await api("/api/apple-playlists", {method: "POST", body: "{}"});
+    $("applelists").replaceChildren(el("option", "Choose a playlist…", {value: ""}),
+      ...playlists.map(p => el("option", p.name, {value: p.id})));
+    $("applelists").hidden = !playlists.length;
+    say(playlists.length ? "" : "Music has no playlists yet.");
+  } catch (error) { say(error.message); }
+  $("apple").disabled = false;
+};
+$("applelists").onchange = async () => {
+  const id = $("applelists").value;
+  if (!id) return;
+  say("Loading…");
+  await show("/api/apple", {id});
+  $("applelists").value = "";
 };
 
 $("load").onsubmit = async event => {

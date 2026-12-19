@@ -13,7 +13,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 import jukebox
-from jukebox import server, spotify, youtube
+from jukebox import apple, server, spotify, youtube
 from jukebox.match import Track
 
 PID, OTHER = "A" * 22, "B" * 22
@@ -530,3 +530,22 @@ def test_youtube_playlist_loads_with_a_saved_key(start, monkeypatch):
 
     assert not post(app, "/api/youtube-key", {})[1]["youtube"]
     assert chain.key is None
+
+
+def test_apple_music_playlist_loads(start, monkeypatch):
+    app = start(fresh=True)
+    pid = "0123456789ABCDEF"
+    monkeypatch.setattr(apple, "playlists", lambda: [{"id": pid, "name": "Road"}])
+    monkeypatch.setattr(apple, "fetch_playlist", lambda p: ("Road", [TRACK], 0))
+    assert post(app, "/api/apple-playlists", {})[1]["playlists"][0]["name"] == "Road"
+    assert post(app, "/api/apple", {"id": "x\" & do"})[0] == 400
+    assert post(app, "/api/apple", {"id": pid})[1]["playlist"]["id"] == "am-" + pid
+    post(app, "/api/close", {})
+    assert post(app, "/api/open", {"id": "am-" + pid})[0] == 200
+
+    def refused():
+        raise apple.NotAllowed
+
+    monkeypatch.setattr(apple, "playlists", refused)
+    status, data, _ = post(app, "/api/apple-playlists", {})
+    assert status == 403 and "Automation" in data["error"]

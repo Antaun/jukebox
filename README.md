@@ -1,8 +1,8 @@
 # Jukebox
 
-**Turn a Spotify or YouTube Music playlist into a tidy folder of the music you own.**
+**Turn a Spotify, YouTube Music or Apple Music playlist into a tidy folder of the music you own.**
 
-Paste a playlist link, see where to buy each song, and drop in your audio files. Jukebox
+Paste a playlist link or pick one from Apple Music, see where to buy each song, and drop in your audio files. Jukebox
 matches them to the playlist, then copies them, named, tagged and in order, into their own
 folder. It runs on your Mac and never downloads audio.
 
@@ -69,6 +69,8 @@ sign in, paste a playlist link and drop files onto the page. Check the matches, 
 - YouTube Music links need your own free API key (steps on the start screen), also kept in the
   Keychain. Playlists must be public or unlisted. Artist and title are guessed from video names,
   so check them.
+- **Choose from Apple Music** reads playlists from the Music app on your Mac and changes nothing
+  there. macOS asks once to allow it. Someone else's playlist has to be added to your library first.
 - iTunes links fill in slowly, about 20 songs a minute.
 - File names include the song's position, so if you reorder the playlist, songs filed
   earlier show as not in the folder until you add them again.

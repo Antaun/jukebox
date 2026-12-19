@@ -20,7 +20,7 @@ from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import urlopen
 
-from jukebox import files, keychain, spotify, store, youtube
+from jukebox import apple, files, keychain, spotify, store, youtube
 from jukebox.match import Track, classify, normalize
 
 LIMIT = 200 * 1024 * 1024
@@ -160,8 +160,9 @@ class App(ThreadingHTTPServer):
     # Saved playlists. Callers hold self.lock.
 
     def load_state(self, pid: str | None) -> dict | None:
-        # A Spotify id, or "yt-" and a YouTube one. Neither can contain a path.
-        if not pid or not re.fullmatch(r"[A-Za-z0-9]{22}|yt-[A-Za-z0-9_-]{2,64}", pid):
+        # Spotify's id, or "yt-"/"am-" and YouTube's or Apple Music's. None can contain a path.
+        if not pid or not re.fullmatch(
+                r"[A-Za-z0-9]{22}|yt-[A-Za-z0-9_-]{2,64}|am-[0-9A-F]{16}", pid):
             return None
         try:
             return json.loads((self.data_dir / f"{pid}.json").read_text())
@@ -382,6 +383,8 @@ class Handler(BaseHTTPRequestHandler):
                              "/api/close": self.close_playlist,
                              "/api/signout": self.sign_out,
                              "/api/youtube-key": self.youtube_key,
+                             "/api/apple-playlists": self.apple_playlists,
+                             "/api/apple": self.load_apple,
                              "/api/open": self.open_playlist})
 
     def page(self):
@@ -456,6 +459,33 @@ class Handler(BaseHTTPRequestHandler):
             raise Fail(400, "That does not look like a Google API key.")
         self.server.set_youtube_key(key or None)
         self.get_playlist()
+
+    def ask_music(self, ask):
+        try:
+            return ask()
+        except apple.NotAllowed:
+            raise Fail(403, "Jukebox is not allowed to read Music. Turn it on in System Settings, "
+                            "Privacy & Security, Automation.")
+        except LookupError:
+            raise Fail(404, "That playlist is no longer in Music.")
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            raise Fail(502, "Could not read from Music. Open Music, then try again.")
+
+    # POST, so only the app's own page can make macOS ask for access to Music.
+    def apple_playlists(self):
+        self.read_json()
+        self.send_json({"playlists": self.ask_music(apple.playlists)})
+
+    def load_apple(self):
+        pid = str(self.read_json().get("id"))
+        if not re.fullmatch(r"[0-9A-F]{16}", pid):
+            raise Fail(400, "Request not understood.")
+        name, tracks, skipped = self.ask_music(lambda: apple.fetch_playlist(pid))
+        app = self.server
+        with app.lock:
+            app.set_playlist("am-" + pid, name, tracks, skipped)
+            view = app.view()
+        self.send_json(view)
 
     def load_youtube(self, pid: str):
         app = self.server
