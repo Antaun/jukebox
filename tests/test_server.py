@@ -13,7 +13,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 import jukebox
-from jukebox import server, spotify
+from jukebox import server, spotify, youtube
 from jukebox.match import Track
 
 PID, OTHER = "A" * 22, "B" * 22
@@ -458,7 +458,16 @@ def test_app_icon_is_served(start):
 
 class FakeKeychain:
     def __init__(self, saved=None):
-        self.stored = saved
+        self.stored, self.key = saved, None
+
+    def load_key(self):
+        return self.key
+
+    def save_key(self, key):
+        self.key = key
+
+    def delete_key(self):
+        self.key = None
 
     def load(self):
         return self.stored
@@ -501,3 +510,23 @@ def test_only_a_rejected_sign_in_is_thrown_away(start, monkeypatch, status, kept
     except HTTPError:
         pass
     assert bool(chain.stored) is kept
+
+
+def test_youtube_playlist_loads_with_a_saved_key(start, monkeypatch):
+    app, chain = start(fresh=True), FakeKeychain()
+    app.use_keychain(chain)
+    link = {"link": "https://music.youtube.com/playlist?list=PLabc"}
+    assert post(app, "/api/playlist", link)[0] == 401  # no key yet
+    assert post(app, "/api/youtube-key", {"key": "bad key!"})[0] == 400
+    key = "k" * 39
+    view = post(app, "/api/youtube-key", {"key": key})[1]
+    assert chain.key == key and view["youtube"] and key not in json.dumps(view)
+
+    monkeypatch.setattr(youtube, "fetch_playlist", lambda k, pid: ("Tube", [TRACK], 0))
+    assert post(app, "/api/playlist", link)[1]["playlist"]["id"] == "yt-PLabc"
+    post(app, "/api/close", {})
+    assert post(app, "/api/open", {"id": "yt-PLabc"})[1]["playlist"]["name"] == "Tube"
+    assert post(app, "/api/open", {"id": "yt-../x"})[0] == 404
+
+    assert not post(app, "/api/youtube-key", {})[1]["youtube"]
+    assert chain.key is None

@@ -20,13 +20,15 @@ from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import urlopen
 
-from jukebox import files, keychain, spotify, store
+from jukebox import files, keychain, spotify, store, youtube
 from jukebox.match import Track, classify, normalize
 
 LIMIT = 200 * 1024 * 1024
 LOOKUP_EVERY = 3.0  # 20 iTunes lookups a minute
 LOOKUP_BACKOFF = 60.0
 PAGE = Path(__file__).parent / "static" / "index.html"
+YOUTUBE_CLOSED = ("YouTube would not open that playlist. It has to be public or unlisted, "
+                  "and automatic mixes can't be read.")
 FONTS = {f"/fonts/{p.name}": p for p in PAGE.parent.glob("fonts/*.woff2")}
 CSP = ("default-src 'self'; img-src 'self' https:; script-src 'unsafe-inline'; "
        "style-src 'unsafe-inline'; frame-ancestors 'none'")
@@ -84,7 +86,7 @@ class Fail(Exception):
 
 class App(ThreadingHTTPServer):
     open_browser = None  # set by the desktop window, so sign-in happens in the real browser
-    keychain = saved = None  # see use_keychain
+    keychain = saved = youtube_key = None  # see use_keychain
 
     def __init__(self, data_dir: Path, music_dir: Path, port: int):
         self.stopped = threading.Event()  # server_close needs it if the port is busy
@@ -110,6 +112,12 @@ class App(ThreadingHTTPServer):
 
     def use_keychain(self, keychain) -> None:
         self.keychain, self.saved = keychain, keychain.load()
+        self.youtube_key = keychain.load_key()
+
+    def set_youtube_key(self, key: str | None) -> None:
+        self.youtube_key = key
+        if self.keychain:
+            self.keychain.save_key(key) if key else self.keychain.delete_key()
 
     def remember(self, client_id: str, refresh_token: str | None) -> None:
         if self.keychain and refresh_token:
@@ -152,7 +160,8 @@ class App(ThreadingHTTPServer):
     # Saved playlists. Callers hold self.lock.
 
     def load_state(self, pid: str | None) -> dict | None:
-        if not pid or not re.fullmatch(r"[A-Za-z0-9]{22}", pid):
+        # A Spotify id, or "yt-" and a YouTube one. Neither can contain a path.
+        if not pid or not re.fullmatch(r"[A-Za-z0-9]{22}|yt-[A-Za-z0-9_-]{2,64}", pid):
             return None
         try:
             return json.loads((self.data_dir / f"{pid}.json").read_text())
@@ -230,7 +239,8 @@ class App(ThreadingHTTPServer):
     def view(self) -> dict:
         state = self.current
         result = {"signed_in": bool(self.token or self.saved), "playlist": None, "pending": [],
-                  "playlists": self.playlists()}
+                  "playlists": self.playlists(),
+                  "youtube": bool(self.youtube_key)}  # the key itself never reaches the page
         if state:
             folder, width = self.music_dir / state["folder"], _width(state)
             rows = [{**row, "file": files.filed_name(_track(row), folder, width),
@@ -371,6 +381,7 @@ class Handler(BaseHTTPRequestHandler):
                              "/api/open-folder": self.show_folder,
                              "/api/close": self.close_playlist,
                              "/api/signout": self.sign_out,
+                             "/api/youtube-key": self.youtube_key,
                              "/api/open": self.open_playlist})
 
     def page(self):
@@ -438,13 +449,45 @@ class Handler(BaseHTTPRequestHandler):
             raise Fail(400, "Request not understood.")
         return data
 
-    def load_playlist(self):
-        link = self.read_json().get("link")
+    def youtube_key(self):
+        """Save the user's YouTube API key, or remove it when empty."""
+        key = str(self.read_json().get("key") or "").strip()
+        if key and not re.fullmatch(r"[A-Za-z0-9_-]{20,100}", key):
+            raise Fail(400, "That does not look like a Google API key.")
+        self.server.set_youtube_key(key or None)
+        self.get_playlist()
+
+    def load_youtube(self, pid: str):
+        app = self.server
+        if not app.youtube_key:
+            raise Fail(401, "Add your YouTube API key first.")
         try:
-            pid = spotify.playlist_id(str(link))
+            name, tracks, skipped = youtube.fetch_playlist(app.youtube_key, pid)
+        except HTTPError as error:
+            if error.code in (400, 403):
+                raise Fail(502, "YouTube refused the request. Check the API key, that YouTube "
+                                "Data API v3 is turned on for it, and its daily limit.")
+            if error.code == 404:
+                raise Fail(502, YOUTUBE_CLOSED)
+            raise Fail(502, f"YouTube returned an error ({error.code}). Try again shortly.")
+        except (OSError, ValueError):
+            raise Fail(502, "Could not reach YouTube. Check your connection and try again.")
+        except LookupError:  # includes KeyError from an unexpected reply
+            raise Fail(502, YOUTUBE_CLOSED)
+        with app.lock:
+            app.set_playlist("yt-" + pid, name, tracks, skipped)
+            view = app.view()
+        self.send_json(view)
+
+    def load_playlist(self):
+        link = str(self.read_json().get("link"))
+        if pid := youtube.playlist_id(link):
+            return self.load_youtube(pid)
+        try:
+            pid = spotify.playlist_id(link)
         except ValueError:
-            raise Fail(400, "That is not a Spotify playlist link. In Spotify, choose "
-                            "Share, then Copy link to playlist.")
+            raise Fail(400, "That is not a Spotify or YouTube Music playlist link. In the app, "
+                            "choose Share, then Copy link.")
         app = self.server
         try:
             name, tracks, skipped = app.fetch_playlist(pid)

@@ -49,7 +49,7 @@
          padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; }
   aside nav { display: flex; flex-direction: column; gap: 4px; min-height: 0; flex: 1; }
   aside .meta { color: var(--muted-on-ink); margin-bottom: 6px; }
-  #signout { align-self: flex-start; min-height: 28px; font-size: 12px; text-decoration: underline; color: var(--muted-on-ink); }
+  #signout, #forgetkey { align-self: flex-start; min-height: 28px; font-size: 12px; text-decoration: underline; color: var(--muted-on-ink); }
   #playlists { list-style: none; overflow-y: auto; min-height: 0; padding: 3px; }
   #playlists button { display: block; width: 100%; text-align: left; padding: 10px 12px; font-weight: 600; overflow-wrap: anywhere; }
   #playlists small { display: block; font: 11px var(--font-mono); color: var(--muted-on-ink); }
@@ -74,14 +74,14 @@
   .steps .numeral { font: italic 800 40px/1 var(--font-mark); color: var(--accent-text); }
   .steps b:nth-of-type(1) { font-size: 16px; margin-top: 6px; }
   .steps p { font-size: 13px; line-height: 1.5; color: var(--muted); margin-top: 4px; }
-  #signin { border: 2px solid var(--ink); background: var(--paper-raised); padding: 18px 20px; }
+  #signin, .setup { border: 2px solid var(--ink); background: var(--paper-raised); padding: 18px 20px; }
   #signin h2 { font-size: 18px; font-weight: 800; margin-bottom: 4px; }
-  #signin summary { cursor: pointer; }
-  #signin ol { padding: 8px 0 4px 20px; line-height: 1.8; }
+  #signin summary, .setup summary { cursor: pointer; }
+  #signin ol, .setup ol { padding: 8px 0 4px 20px; line-height: 1.8; }
   #signin code { font: 12px var(--font-mono); overflow-wrap: anywhere; }
-  #signin form { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; }
-  #signin label { width: 100%; }
-  #signin input { flex: 1; min-width: 0; border: 1.5px solid var(--ink); background: var(--paper); padding: 9px 12px; font-family: var(--font-mono); }
+  #signin form, .setup form { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; }
+  #signin label, .setup label { width: 100%; }
+  #signin input, .setup input { flex: 1; min-width: 0; border: 1.5px solid var(--ink); background: var(--paper); padding: 9px 12px; font-family: var(--font-mono); }
 
   /* Playlist screen */
   .screen { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; padding: 28px 36px 20px; }
@@ -242,6 +242,7 @@
     <span>Stays on this computer. Never downloads audio.</span>
   </div>
   <button type="button" id="signout" hidden>Sign out of Spotify</button>
+  <button type="button" id="forgetkey" hidden>Remove YouTube key</button>
 </aside>
 
 <main>
@@ -252,7 +253,7 @@
         <h1>Paste a link.<br>Find the songs.<br>File what you own.</h1>
       </div>
       <div id="signin" hidden>
-        <h2>Connect Spotify first</h2>
+        <h2>Connect Spotify for Spotify links</h2>
         <details id="steps">
           <summary>How to get a client ID (once, needs Premium)</summary>
           <ol>
@@ -267,8 +268,21 @@
           <button class="primary">Sign in →</button>
         </form>
       </div>
+      <details id="youtube" class="setup" hidden>
+        <summary>Add a YouTube API key for YouTube Music links (once, free)</summary>
+        <ol>
+          <li>Open the <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noreferrer">YouTube Data API page</a> in Google Cloud, create a project and choose <b>Enable</b>.</li>
+          <li>Under <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer">Credentials</a>, choose <b>Create credentials</b>, then <b>API key</b>.</li>
+          <li>Restrict the key to <b>YouTube Data API v3</b> and paste it here. Playlists must be public or unlisted.</li>
+        </ol>
+        <form id="keyform">
+          <label for="key" class="meta">YouTube API key</label>
+          <input type="password" id="key" required autocomplete="off">
+          <button class="primary">Save key</button>
+        </form>
+      </details>
       <form id="load" class="field">
-        <input type="text" id="link" aria-label="Spotify playlist link" placeholder="open.spotify.com/playlist/…" required>
+        <input type="text" id="link" aria-label="Spotify or YouTube Music playlist link" placeholder="Spotify or YouTube Music playlist link" required>
         <button id="loadbutton">FETCH</button>
       </form>
       <ol class="steps">
@@ -499,6 +513,8 @@ function render(next) {
   const playlist = state.playlist;
   $("signin").hidden = state.signed_in;
   $("signout").hidden = !state.signed_in;
+  $("youtube").hidden = state.youtube;
+  $("forgetkey").hidden = !state.youtube;
   renderList(state.playlists, playlist && playlist.id);
   clearTimeout(timer);
   // Keep polling while store links are still arriving.
@@ -799,6 +815,12 @@ $("new").onclick = async () => {
 
 $("home").onclick = $("new").onclick;
 $("signout").onclick = () => show("/api/signout", {});
+$("forgetkey").onclick = () => show("/api/youtube-key", {});
+$("keyform").onsubmit = async event => {
+  event.preventDefault();
+  await show("/api/youtube-key", {key: $("key").value});
+  if (state.youtube) $("key").value = "";
+};
 
 $("load").onsubmit = async event => {
   event.preventDefault();

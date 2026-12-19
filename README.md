@@ -1,6 +1,6 @@
 # Jukebox
 
-**Turn a Spotify playlist into a tidy folder of the music you own.**
+**Turn a Spotify or YouTube Music playlist into a tidy folder of the music you own.**
 
 Paste a playlist link, see where to buy each song, and drop in your audio files. Jukebox
 matches them to the playlist, then copies them, named, tagged and in order, into their own
@@ -26,8 +26,8 @@ folder. It runs on your Mac and never downloads audio.
 
 ## What you need
 - Python 3.11+.
-- Spotify Premium (Spotify requires it for a developer app).
-- A free Spotify developer app, set up once:
+- For Spotify links: Spotify Premium (Spotify requires it for a developer app) and a free
+  Spotify developer app, set up once:
   1. Open <https://developer.spotify.com/dashboard> and choose **Create app**.
   2. Any name and description will do. Add this redirect URI exactly:
      `http://127.0.0.1:8765/callback`
@@ -66,6 +66,9 @@ sign in, paste a playlist link and drop files onto the page. Check the matches, 
 - MP3, M4A, FLAC and OGG files up to 200 MB.
 - Files waiting for Sort are forgotten when you stop the app. Add them again.
 - Your Spotify sign-in is saved in the macOS Keychain. **Sign out of Spotify** removes it.
+- YouTube Music links need your own free API key (steps on the start screen), also kept in the
+  Keychain. Playlists must be public or unlisted. Artist and title are guessed from video names,
+  so check them.
 - iTunes links fill in slowly, about 20 songs a minute.
 - File names include the song's position, so if you reorder the playlist, songs filed
   earlier show as not in the folder until you add them again.
