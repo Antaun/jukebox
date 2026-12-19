@@ -36,6 +36,7 @@
   .primary { background: var(--ink); color: var(--paper); font-weight: 800; letter-spacing: .1em; text-transform: uppercase;
              padding: 13px 22px; box-shadow: 5px 5px 0 var(--accent); }
   .primary:hover:not(:disabled) { translate: 1px 1px; box-shadow: 3px 3px 0 var(--accent); }
+  .primary:disabled { opacity: 1; background: none; color: var(--muted); box-shadow: inset 0 0 0 1.5px var(--rule); }
   .pill { border: 1.5px solid var(--ink); border-radius: 999px; padding: 5px 14px; font-size: 13px; font-weight: 700; white-space: nowrap; }
   .pill:hover { background: var(--ink); color: var(--paper); }
   .sticker { border: 1.5px solid var(--ink); border-radius: 999px; padding: 2px 9px; font-size: 11px; font-weight: 600; text-decoration: none; }
@@ -69,6 +70,7 @@
   .field input { flex: 1; min-width: 0; padding: 18px 20px; font: 16px var(--font-mono); }
   .field input::placeholder { color: var(--muted); }
   .field button { background: var(--ink); color: var(--paper); font-weight: 800; letter-spacing: .12em; padding: 0 28px; }
+  .source { display: flex; flex-direction: column; gap: 16px; }
   .apple { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
   .apple select { min-width: 0; max-width: 100%; border: 1.5px solid var(--ink); background: var(--paper-raised); font: 14px var(--font-ui); padding: 7px; }
   .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; border-top: 2px dashed var(--ink); padding-top: 22px; list-style: none; }
@@ -76,7 +78,8 @@
   .steps .numeral { font: italic 800 40px/1 var(--font-mark); color: var(--accent-text); }
   .steps b:nth-of-type(1) { font-size: 16px; margin-top: 6px; }
   .steps p { font-size: 13px; line-height: 1.5; color: var(--muted); margin-top: 4px; }
-  .box { border: 2px solid var(--ink); background: var(--paper-raised); padding: 18px 20px; }
+  .boxes { border-bottom: 2px solid var(--ink); }
+  .box { border-top: 2px solid var(--ink); padding: 16px 0 20px; }
   .box h2 { font-size: 18px; font-weight: 800; margin-bottom: 4px; }
   .box summary { cursor: pointer; }
   .box ol { padding: 8px 0 4px 20px; line-height: 1.8; }
@@ -120,8 +123,7 @@
   .song b { font-size: 15px; color: var(--ink); }
   .track { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .art { flex: none; width: 32px; height: 32px; object-fit: cover; background: var(--track); }
-  .track { display: flex; align-items: center; gap: 10px; min-width: 0; }
-  .art { flex: none; width: 32px; height: 32px; object-fit: cover; background: var(--track); }
+  div.art { background: radial-gradient(circle, var(--ink) 0 1.5px, var(--paper) 1.5px 5px, var(--ink) 5px 13px, var(--track) 13px); }
   .stores { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; padding: 8px 0; }
   .stores details[open] { display: flex; flex-wrap: wrap; gap: 6px; }
   summary.sticker { list-style: none; cursor: pointer; }
@@ -254,6 +256,7 @@
         <h1 id="setuphead">Connect your music.</h1>
         <p class="muted">Add what you use. Keys stay on this Mac.</p>
       </div>
+      <div class="boxes">
       <div class="box">
         <h2>Spotify</h2>
         <p id="spotifyon">Connected. <button type="button" id="signout" class="link">Sign out</button></p>
@@ -269,7 +272,7 @@
           <form id="spotifyform" action="/login">
             <label for="client" class="meta">Spotify client ID</label>
             <input type="text" id="client" name="client_id" required pattern="[A-Za-z0-9]+" autocomplete="off">
-            <button class="primary">Sign in →</button>
+            <button class="pill">Sign in →</button>
           </form>
         </div>
       </div>
@@ -288,13 +291,14 @@
           <form id="keyform">
             <label for="key" class="meta">YouTube API key</label>
             <input type="password" id="key" required autocomplete="off">
-            <button class="primary">Save key</button>
+            <button class="pill">Save key</button>
           </form>
         </div>
       </div>
       <div class="box">
         <h2>Apple Music</h2>
         <p>No key needed. Use <b>Choose from Apple Music</b> on the start screen; macOS asks once.</p>
+      </div>
       </div>
       <button type="button" id="finish" class="primary">Continue →</button>
     </div>
@@ -304,15 +308,18 @@
     <div class="column">
       <div>
         <div class="meta">New playlist</div>
-        <h1>Paste a link.<br>Find the songs.<br>File what you own.</h1>
+        <h1>Pick a playlist.<br>Find the songs.<br>File what you own.</h1>
       </div>
-      <form id="load" class="field">
-        <input type="text" id="link" aria-label="Spotify or YouTube Music playlist link" placeholder="Spotify or YouTube Music playlist link" required>
-        <button id="loadbutton">FETCH</button>
-      </form>
-      <div class="apple">
-        <button type="button" id="apple" class="pill">Choose from Apple Music</button>
-        <select id="applelists" aria-label="Apple Music playlist" hidden></select>
+      <div class="source">
+        <form id="load" class="field">
+          <input type="text" id="link" aria-label="Spotify or YouTube Music playlist link" placeholder="Spotify or YouTube Music playlist link" required>
+          <button id="loadbutton">FETCH</button>
+        </form>
+        <div class="apple">
+          <span class="meta">or</span>
+          <button type="button" id="apple" class="pill">Choose from Apple Music</button>
+          <select id="applelists" aria-label="Apple Music playlist" hidden></select>
+        </div>
       </div>
       <ol class="steps">
         <li><span class="numeral" aria-hidden="true">1</span><b>See where to buy</b><p>Every song gets store stickers. Click one to open the shop.</p></li>
@@ -600,16 +607,16 @@ function drawList() {
   const onDisk = playlist.tracks.filter(t => t.in_folder || at(ready, t)).length;
   const toCheck = playlist.tracks.filter(t => !t.in_folder && !at(ready, t) && at(checks, t)).length;
   $("name").textContent = playlist.name;
-  $("count").textContent = `${songs} tracks` +
+  $("count").textContent = plural(songs, "track", "tracks") +
     (playlist.skipped ? ` · ${playlist.skipped} skipped (local files, podcasts or removed)` : "");
   $("have").replaceChildren(String(onDisk), el("span", ` / ${songs}`));
   Object.assign($("progress"), {max: songs || 1, value: onDisk});
-  $("search").placeholder = `Search ${songs} tracks`;
+  $("search").placeholder = `Search ${plural(songs, "track", "tracks")}`;
   $("path").textContent = "Into " + tilde(playlist.path);
   const look = checks.length + unmatched.length;
   $("look").hidden = !state.pending.length;
   $("look").textContent = look ? `· ${plural(look, "match needs", "matches need")} a look` : "· Review files";
-  $("sort").textContent = `Sort ${plural(ready.length, "file", "files")} →`;
+  $("sort").textContent = ready.length ? `Sort ${plural(ready.length, "file", "files")} →` : "Sort files";
   $("sort").disabled = !ready.length;
   const counts = {all: songs, missing: songs - onDisk, disk: onDisk, check: toCheck};
   for (const tab of tabs) tab.querySelector("span").textContent = counts[tab.dataset.filter];
@@ -830,7 +837,7 @@ async function dropped(data) {
 }
 
 $("client").value = localStorage.getItem("client_id") || "";
-$("steps").open = !$("client").value || location.hash !== "";
+$("steps").open = location.hash !== "";
 $("spotifyform").onsubmit = () => localStorage.setItem("client_id", $("client").value.trim());
 $("copy").onclick = async () => {
   try {
