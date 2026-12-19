@@ -27,7 +27,8 @@ def amazon_url(track: Track) -> str:
     return f"https://www.amazon.com/s?{query}"
 
 
-def itunes_url(track: Track, fetch: Callable[[str], dict]) -> str | None:
+def itunes_match(track: Track, fetch: Callable[[str], dict]) -> tuple[str | None, str | None]:
+    """(store link, cover art) for an exact match, else (None, None)."""
     query = urlencode(
         {"term": f"{track.artist} {track.title}", "media": "music", "entity": "song", "limit": 5},
         errors="replace",
@@ -36,5 +37,6 @@ def itunes_url(track: Track, fetch: Callable[[str], dict]) -> str | None:
         url = result.get("trackViewUrl") or ""
         found = classify(result.get("trackName") or "", result.get("artistName") or "", track)
         if found == "exact" and url.startswith("https://"):
-            return url
-    return None
+            art = result.get("artworkUrl100") or ""
+            return url, art if art.startswith("https://") else None
+    return None, None

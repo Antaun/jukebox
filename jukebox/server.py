@@ -205,11 +205,12 @@ class App(ThreadingHTTPServer):
 
     def set_playlist(self, pid: str, name: str, tracks: list[Track], skipped: int) -> None:
         old = self.load_state(pid) or {"tracks": []}
-        links = {(t["title"], t["artist"]): t["itunes"] for t in old["tracks"] if "itunes" in t}
+        looked_up = {(t["title"], t["artist"]): t for t in old["tracks"] if "itunes" in t}
         rows = [asdict(t) for t in tracks]
         for row in rows:
-            if (key := (row["title"], row["artist"])) in links:
-                row["itunes"] = links[key]
+            if seen := looked_up.get((row["title"], row["artist"])):
+                row["itunes"] = seen["itunes"]
+                row["art_url"] = row["art_url"] or seen["art_url"]
         # A new width would rename every song and show filed ones as missing.
         width = _width(old if old["tracks"] else {"tracks": rows})
         state = {"id": pid, "name": name, "skipped": skipped, "tracks": rows, "width": width,
@@ -306,7 +307,7 @@ class App(ThreadingHTTPServer):
                 row = min(todo, key=lambda t: failures.get((state["id"], t["position"]), 0))
                 key = (state["id"], row["position"])
                 try:
-                    url = store.itunes_url(_track(row), fetch_json)
+                    url, art = store.itunes_match(_track(row), fetch_json)
                 except Exception as error:  # not saved: an error is not "no match"
                     failures[key] = failures.get(key, 0) + 1
                     if isinstance(error, HTTPError) and error.code in (403, 429):
@@ -316,6 +317,7 @@ class App(ThreadingHTTPServer):
                     # A reload during the lookup replaces the dict; that one is retried.
                     if self.current is state:
                         row["itunes"] = url
+                        row["art_url"] = row["art_url"] or art  # Apple Music brings none
                         self.save_state(state)
             except Exception as error:  # the thread must outlive disk errors and the like
                 print(f"store lookup: {type(error).__name__}")

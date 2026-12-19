@@ -549,3 +549,24 @@ def test_apple_music_playlist_loads(start, monkeypatch):
     monkeypatch.setattr(apple, "playlists", refused)
     status, data, _ = post(app, "/api/apple-playlists", {})
     assert status == 403 and "Automation" in data["error"]
+
+
+def test_looked_up_cover_art_is_saved_and_kept_on_reload(start, monkeypatch):
+    monkeypatch.setattr(server, "LOOKUP_EVERY", 0.01)
+    monkeypatch.setattr(server, "fetch_json", lambda url: {"results": [{
+        "trackName": "Song", "artistName": "Band", "trackViewUrl": "https://music.apple.com/x",
+        "artworkUrl100": "https://art/a.jpg"}]})
+    monkeypatch.setattr(apple, "fetch_playlist", lambda pid: ("Road", [TRACK], 0))
+    app, pid = start(fresh=True), "0123456789ABCDEF"
+    post(app, "/api/apple", {"id": pid})
+
+    def art():
+        return call(app, "GET", "/api/playlist")[1]["playlist"]["tracks"][0]["art_url"]
+
+    for _ in range(200):
+        if art():
+            break
+        time.sleep(0.02)
+    assert art() == "https://art/a.jpg"
+    post(app, "/api/apple", {"id": pid})
+    assert art() == "https://art/a.jpg"

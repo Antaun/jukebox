@@ -70,7 +70,8 @@ sign in, paste a playlist link and drop files onto the page. Check the matches, 
   Keychain. Playlists must be public or unlisted. Artist and title are guessed from video names,
   so check them.
 - **Choose from Apple Music** reads playlists from the Music app on your Mac and changes nothing
-  there. macOS asks once to allow it. Someone else's playlist has to be added to your library first.
+  there. macOS asks once to allow it. Someone else's playlist has to be added to your library
+  first. Cover art is filled in from iTunes, so it appears slowly and only for exact matches.
 - iTunes links fill in slowly, about 20 songs a minute.
 - File names include the song's position, so if you reorder the playlist, songs filed
   earlier show as not in the folder until you add them again.
