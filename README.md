@@ -46,7 +46,8 @@ From this folder:
 
     ./build_app.sh
 
-Then drag `dist/Jukebox.app` into Applications. It opens in its own window, and Spotify sign-in
+The app isn't signed by an Apple developer, so macOS warns if you copy a build to another Mac;
+build it there instead. Then drag `dist/Jukebox.app` into Applications. It opens in its own window, and Spotify sign-in
 happens in your browser. Build it again after changing the code. Saved playlists live in
 `~/Library/Application Support/Jukebox`. Close any other running copy before opening it.
 
@@ -76,8 +77,8 @@ sign in, paste a playlist link and drop files onto the page. Check the matches, 
   there. macOS asks once to allow it. Someone else's playlist has to be added to your library
   first. Cover art is filled in from iTunes, so it appears slowly and only for exact matches.
 - iTunes links fill in slowly, about 20 songs a minute.
-- File names include the song's position, so if you reorder the playlist, songs filed
-  earlier show as not in the folder until you add them again.
+- File names include the song's position. If you reorder the playlist, filed songs are still
+  recognised, but keep their old numbers. A song listed twice is matched by position only.
 
 ## Tests
 

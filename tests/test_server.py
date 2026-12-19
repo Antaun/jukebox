@@ -596,3 +596,21 @@ def test_page_answers_while_a_file_is_copied_and_a_failed_copy_stays_waiting(
         worker.join(10)
     assert replies[0][0] == 500 and "disk is full" in replies[0][1]["error"]
     assert [p["upload_id"] for p in call(app, "GET", "/api/playlist")[1]["pending"]] == [uid]
+
+
+def test_filed_songs_are_still_found_after_a_reorder(start, tmp_path, monkeypatch):
+    one, two = TRACK, Track(2, "Other", "Band", "Album", None)
+    save_state(tmp_path, (one, two))
+    app = start()
+    add_and_sort(app, "Band%20-%20Song.mp3")
+    swapped = Track(1, "Other", "Band", "Album", None), Track(2, "Song", "Band", "Album", None)
+    reload_with(app, monkeypatch, *swapped)
+    view = call(app, "GET", "/api/playlist")[1]["playlist"]["tracks"]
+    assert [t["in_folder"] for t in view] == [False, True]
+    assert view[1]["file"] == "01 - Band - Song.mp3"
+
+    # The same song twice needs a file for each place.
+    twice = Track(2, "Song", "Band", "Album", None), Track(3, "Song", "Band", "Album", None)
+    reload_with(app, monkeypatch, *twice)
+    view = call(app, "GET", "/api/playlist")[1]["playlist"]["tracks"]
+    assert [t["in_folder"] for t in view] == [False, False]
