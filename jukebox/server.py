@@ -146,7 +146,7 @@ class App(ThreadingHTTPServer):
 
     def fetch_playlist(self, pid: str):
         if not self.token and not self.renew():
-            raise Fail(401, "Sign in with Spotify first.")
+            raise Fail(401, "Sign in with Spotify first, under Connections.")
         try:
             return spotify.fetch_playlist(self.token, pid)
         except HTTPError as error:
@@ -492,7 +492,7 @@ class Handler(BaseHTTPRequestHandler):
     def load_youtube(self, pid: str):
         app = self.server
         if not app.youtube_key:
-            raise Fail(401, "Add your YouTube API key first.")
+            raise Fail(401, "Add your YouTube API key first, under Connections.")
         try:
             name, tracks, skipped = youtube.fetch_playlist(app.youtube_key, pid)
         except HTTPError as error:

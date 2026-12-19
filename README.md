@@ -24,6 +24,9 @@ folder. It runs on your Mac and never downloads audio.
 - **Local only:** the server listens on `127.0.0.1` and rejects requests from other websites.
 - **No database or accounts:** one person uses it on one computer, so small files are enough.
 
+The first time you open it, a setup page asks for your keys. Return to it any time with
+**Connections** in the sidebar. There is no account or password.
+
 ## What you need
 - Python 3.11+.
 - For Spotify links: Spotify Premium (Spotify requires it for a developer app) and a free
@@ -66,7 +69,7 @@ sign in, paste a playlist link and drop files onto the page. Check the matches, 
 - MP3, M4A, FLAC and OGG files up to 200 MB.
 - Files waiting for Sort are forgotten when you stop the app. Add them again.
 - Your Spotify sign-in is saved in the macOS Keychain. **Sign out of Spotify** removes it.
-- YouTube Music links need your own free API key (steps on the start screen), also kept in the
+- YouTube Music links need your own free API key (steps on the setup page), also kept in the
   Keychain. Playlists must be public or unlisted. Artist and title are guessed from video names,
   so check them.
 - **Choose from Apple Music** reads playlists from the Music app on your Mac and changes nothing
