@@ -16,7 +16,8 @@ folder. It runs on your Mac and never downloads audio.
 
 - **Python standard library** web server and a single HTML page. The app itself needs one
   library, `mutagen`, for audio tags. The desktop build adds `pywebview` and `PyInstaller`.
-- **Spotify sign-in with PKCE**, so there is no client secret to store.
+- **Spotify sign-in with PKCE**, so there is no client secret. The renewal token is kept in
+  the macOS Keychain.
 - **Careful matching:** file tags or names are compared with each track, and anything
   uncertain waits for you to accept it.
 - **Safe copying:** originals are left alone and existing files are never overwritten.
@@ -64,7 +65,7 @@ sign in, paste a playlist link and drop files onto the page. Check the matches, 
   changed or overwritten.
 - MP3, M4A, FLAC and OGG files up to 200 MB.
 - Files waiting for Sort are forgotten when you stop the app. Add them again.
-- Sign-in is forgotten when you stop the app, and lasts about an hour.
+- Your Spotify sign-in is saved in the macOS Keychain. **Sign out of Spotify** removes it.
 - iTunes links fill in slowly, about 20 songs a minute.
 - File names include the song's position, so if you reorder the playlist, songs filed
   earlier show as not in the folder until you add them again.

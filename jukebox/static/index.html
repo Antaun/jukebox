@@ -49,6 +49,7 @@
          padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; }
   aside nav { display: flex; flex-direction: column; gap: 4px; min-height: 0; flex: 1; }
   aside .meta { color: var(--muted-on-ink); margin-bottom: 6px; }
+  #signout { align-self: flex-start; min-height: 28px; font-size: 12px; text-decoration: underline; color: var(--muted-on-ink); }
   #playlists { list-style: none; overflow-y: auto; min-height: 0; padding: 3px; }
   #playlists button { display: block; width: 100%; text-align: left; padding: 10px 12px; font-weight: 600; overflow-wrap: anywhere; }
   #playlists small { display: block; font: 11px var(--font-mono); color: var(--muted-on-ink); }
@@ -240,6 +241,7 @@
     <span class="stamp" aria-hidden="true">LOCAL<br>ONLY</span>
     <span>Stays on this computer. Never downloads audio.</span>
   </div>
+  <button type="button" id="signout" hidden>Sign out of Spotify</button>
 </aside>
 
 <main>
@@ -496,6 +498,7 @@ function render(next) {
   state = next;
   const playlist = state.playlist;
   $("signin").hidden = state.signed_in;
+  $("signout").hidden = !state.signed_in;
   renderList(state.playlists, playlist && playlist.id);
   clearTimeout(timer);
   // Keep polling while store links are still arriving.
@@ -795,6 +798,7 @@ $("new").onclick = async () => {
 };
 
 $("home").onclick = $("new").onclick;
+$("signout").onclick = () => show("/api/signout", {});
 
 $("load").onsubmit = async event => {
   event.preventDefault();

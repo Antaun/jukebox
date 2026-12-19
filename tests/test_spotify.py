@@ -66,7 +66,7 @@ def fake_urlopen(monkeypatch, *replies):
 
 def test_exchange_code(monkeypatch):
     requests = fake_urlopen(monkeypatch, {"access_token": "tok"})
-    assert spotify.exchange_code("cid", "c0de", "ver") == "tok"
+    assert spotify.exchange_code("cid", "c0de", "ver") == ("tok", None)
     [request] = requests
     assert request.full_url == "https://accounts.spotify.com/api/token"
     assert parse_qs(request.data.decode()) == {

@@ -20,7 +20,7 @@ from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import urlopen
 
-from jukebox import files, spotify, store
+from jukebox import files, keychain, spotify, store
 from jukebox.match import Track, classify, normalize
 
 LIMIT = 200 * 1024 * 1024
@@ -84,6 +84,7 @@ class Fail(Exception):
 
 class App(ThreadingHTTPServer):
     open_browser = None  # set by the desktop window, so sign-in happens in the real browser
+    keychain = saved = None  # see use_keychain
 
     def __init__(self, data_dir: Path, music_dir: Path, port: int):
         self.stopped = threading.Event()  # server_close needs it if the port is busy
@@ -93,6 +94,7 @@ class App(ThreadingHTTPServer):
         shutil.rmtree(self.uploads, ignore_errors=True)  # unanswered matches from last run
         self.uploads.mkdir(parents=True, exist_ok=True)
         self.lock = threading.Lock()
+        self.auth_lock = threading.Lock()
         self.token = self.client_id = self.login = None
         # Dropped files waiting for Sort:
         # upload_id -> {pid, position, title, artist, status, confidence, name, path}
@@ -103,6 +105,49 @@ class App(ThreadingHTTPServer):
     def server_close(self):
         self.stopped.set()
         super().server_close()
+
+    # Spotify sign-in. Tests leave the keychain unset, so they never touch the real one.
+
+    def use_keychain(self, keychain) -> None:
+        self.keychain, self.saved = keychain, keychain.load()
+
+    def remember(self, client_id: str, refresh_token: str | None) -> None:
+        if self.keychain and refresh_token:
+            self.saved = client_id, refresh_token
+            self.keychain.save(*self.saved)
+
+    def forget(self) -> None:
+        self.token = self.saved = None
+        if self.keychain:
+            self.keychain.delete()
+
+    def renew(self) -> bool:
+        """A new access token from the saved sign-in. Network trouble raises and keeps it."""
+        with self.auth_lock:
+            if not self.saved:
+                return False
+            try:
+                self.token, refresh_token = spotify.renew(*self.saved)
+            except HTTPError as error:
+                if error.code != 400:  # 400: Spotify no longer accepts it
+                    raise
+                self.forget()
+                return False
+            self.remember(self.saved[0], refresh_token)
+            return True
+
+    def fetch_playlist(self, pid: str):
+        if not self.token and not self.renew():
+            raise Fail(401, "Sign in with Spotify first.")
+        try:
+            return spotify.fetch_playlist(self.token, pid)
+        except HTTPError as error:
+            if error.code != 401:
+                raise
+            self.token = None  # access tokens last about an hour
+            if not self.renew():
+                raise
+            return spotify.fetch_playlist(self.token, pid)
 
     # Saved playlists. Callers hold self.lock.
 
@@ -191,7 +236,7 @@ class App(ThreadingHTTPServer):
 
     def view(self) -> dict:
         state = self.current
-        result = {"signed_in": bool(self.token), "playlist": None, "pending": [],
+        result = {"signed_in": bool(self.token or self.saved), "playlist": None, "pending": [],
                   "playlists": self.playlists()}
         if state:
             folder, width = self.music_dir / state["folder"], _width(state)
@@ -332,6 +377,7 @@ class Handler(BaseHTTPRequestHandler):
                              "/api/confirm": self.confirm, "/api/file": self.file_one,
                              "/api/open-folder": self.show_folder,
                              "/api/close": self.close_playlist,
+                             "/api/signout": self.sign_out,
                              "/api/open": self.open_playlist})
 
     def page(self):
@@ -369,12 +415,14 @@ class Handler(BaseHTTPRequestHandler):
         self.server.login = None
         client_id, _, verifier = login
         try:
-            self.server.token = spotify.exchange_code(client_id, self.query["code"], verifier)
+            self.server.token, refresh_token = spotify.exchange_code(client_id, self.query["code"],
+                                                                     verifier)
         except (OSError, KeyError, ValueError):
             if self.server.open_browser:
                 return self.signed_in_page("Spotify sign-in did not finish. "
                                            "Go back to Jukebox and try again.")
             return self.redirect("/#signin-failed")
+        self.server.remember(client_id, refresh_token)
         if self.server.open_browser:
             return self.signed_in_page("Signed in. You can close this tab and go back to Jukebox.")
         self.redirect("/")
@@ -405,10 +453,8 @@ class Handler(BaseHTTPRequestHandler):
             raise Fail(400, "That is not a Spotify playlist link. In Spotify, choose "
                             "Share, then Copy link to playlist.")
         app = self.server
-        if not app.token:
-            raise Fail(401, "Sign in with Spotify first.")
         try:
-            name, tracks, skipped = spotify.fetch_playlist(app.token, pid)
+            name, tracks, skipped = app.fetch_playlist(pid)
         except HTTPError as error:
             if error.code == 401:
                 app.token = None
@@ -428,6 +474,10 @@ class Handler(BaseHTTPRequestHandler):
             app.set_playlist(pid, name, tracks, skipped)
             view = app.view()
         self.send_json(view)
+
+    def sign_out(self):
+        self.server.forget()
+        self.get_playlist()
 
     def close_playlist(self):
         """Back to the start screen. Saved playlists and copied files stay."""
@@ -557,6 +607,7 @@ def main() -> None:
         if error.errno != errno.EADDRINUSE:
             raise
         sys.exit("Already running, or port 8765 is busy.")
+    app.use_keychain(keychain)
     url = f"http://127.0.0.1:{app.server_port}"
     print(f"Jukebox is running at {url} (Ctrl+C to stop)")
     webbrowser.open(url)

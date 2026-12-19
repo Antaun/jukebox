@@ -8,3 +8,4 @@ dist/
 .claude/
 .impeccable/
 .playwright-mcp/
+.DS_Store

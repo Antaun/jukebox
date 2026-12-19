@@ -232,7 +232,7 @@ def test_switch_during_upload_keeps_target(start, tmp_path, monkeypatch):
 
 
 def sign_in(app, monkeypatch):
-    monkeypatch.setattr(spotify, "exchange_code", lambda *a: "token")
+    monkeypatch.setattr(spotify, "exchange_code", lambda *a: ("token", None))
     location = call(app, "GET", "/login?client_id=abc123")[2]["Location"]
     query = parse_qs(urlsplit(location).query)
     return call(app, "GET", f"/callback?code=c&state={query['state'][0]}")
@@ -240,7 +240,7 @@ def sign_in(app, monkeypatch):
 
 def test_callback_checks_state(start, monkeypatch, capsys):
     app = start()
-    monkeypatch.setattr(spotify, "exchange_code", lambda *a: "token")
+    monkeypatch.setattr(spotify, "exchange_code", lambda *a: ("token", None))
     call(app, "GET", "/login?client_id=abc123")
     assert call(app, "GET", "/callback?code=SECRET&state=wrong")[0] == 400
     assert not call(app, "GET", "/api/playlist")[1]["signed_in"]
@@ -252,7 +252,7 @@ def test_callback_checks_state(start, monkeypatch, capsys):
 def test_verifier_length(start, monkeypatch):
     seen = []
     app = start()
-    monkeypatch.setattr(spotify, "exchange_code", lambda cid, code, v: seen.append(v) or "t")
+    monkeypatch.setattr(spotify, "exchange_code", lambda cid, code, v: seen.append(v) or ("t", None))
     location = call(app, "GET", "/login?client_id=abc123")[2]["Location"]
     state = parse_qs(urlsplit(location).query)["state"][0]
     call(app, "GET", f"/callback?code=c&state={state}")
@@ -423,7 +423,7 @@ def test_open_folder_opens_only_the_playlist_folder(start, tmp_path, monkeypatch
 def test_desktop_sign_in_goes_through_the_browser(start, monkeypatch):
     app, opened = start(), []
     app.open_browser = opened.append
-    monkeypatch.setattr(spotify, "exchange_code", lambda *a: "token")
+    monkeypatch.setattr(spotify, "exchange_code", lambda *a: ("token", None))
     headers = call(app, "GET", "/login?client_id=abc123")[2]
     assert headers["Location"] == "/#signing-in"
     assert opened[0].startswith("https://accounts.spotify.com/")
@@ -448,3 +448,50 @@ def test_saved_playlists_are_copied_once_and_the_originals_kept(tmp_path):
 def test_app_icon_is_served(start):
     status, body, headers = call(start(), "GET", "/icon.svg")
     assert status == 200 and b"<svg" in body and headers["Content-Type"] == "image/svg+xml"
+
+
+class FakeKeychain:
+    def __init__(self, saved=None):
+        self.stored = saved
+
+    def load(self):
+        return self.stored
+
+    def save(self, *saved):
+        self.stored = saved
+
+    def delete(self):
+        self.stored = None
+
+
+def test_saved_sign_in_is_renewed_and_sign_out_forgets_it(start, monkeypatch):
+    app, chain = start(), FakeKeychain(("cid", "old"))
+    app.use_keychain(chain)
+    assert call(app, "GET", "/api/playlist")[1]["signed_in"]
+    monkeypatch.setattr(spotify, "renew", lambda cid, token: ("access", "new"))
+
+    def fetch(token, pid):
+        if token == "stale":
+            raise HTTPError("u", 401, "expired", {}, None)
+        return "Mix", [], 0
+
+    monkeypatch.setattr(spotify, "fetch_playlist", fetch)
+    app.token = "stale"
+    assert app.fetch_playlist("A" * 22)[0] == "Mix" and chain.stored == ("cid", "new")
+    assert not call(app, "POST", "/api/signout", b"{}", {"X-Jukebox": "1"})[1]["signed_in"] and chain.stored is None
+
+
+@pytest.mark.parametrize("status, kept", [(400, False), (500, True)])
+def test_only_a_rejected_sign_in_is_thrown_away(start, monkeypatch, status, kept):
+    app, chain = start(), FakeKeychain(("cid", "old"))
+    app.use_keychain(chain)
+
+    def renew(*a):
+        raise HTTPError("u", status, "no", {}, None)
+
+    monkeypatch.setattr(spotify, "renew", renew)
+    try:
+        assert app.renew() is False
+    except HTTPError:
+        pass
+    assert bool(chain.stored) is kept

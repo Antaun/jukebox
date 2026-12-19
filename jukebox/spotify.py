@@ -43,16 +43,27 @@ def _send(request: Request) -> dict:
         return json.load(response)
 
 
-def exchange_code(client_id: str, code: str, verifier: str) -> str:
-    form = urlencode({
+def _token(**fields: str) -> dict:
+    # urllib sends a body as application/x-www-form-urlencoded by default.
+    return _send(Request("https://accounts.spotify.com/api/token", urlencode(fields).encode()))
+
+
+def exchange_code(client_id: str, code: str, verifier: str) -> tuple[str, str | None]:
+    """(access token, refresh token)"""
+    reply = _token(**{
         "grant_type": "authorization_code",
         "code": code,
         "redirect_uri": REDIRECT_URI,
         "client_id": client_id,
         "code_verifier": verifier,
     })
-    # urllib sends a body as application/x-www-form-urlencoded by default.
-    return _send(Request("https://accounts.spotify.com/api/token", form.encode()))["access_token"]
+    return reply["access_token"], reply.get("refresh_token")
+
+
+def renew(client_id: str, refresh_token: str) -> tuple[str, str]:
+    reply = _token(grant_type="refresh_token", refresh_token=refresh_token, client_id=client_id)
+    # Spotify may or may not send a replacement refresh token.
+    return reply["access_token"], reply.get("refresh_token") or refresh_token
 
 
 def parse_items(entries: list[dict]) -> tuple[list[Track], int]:
