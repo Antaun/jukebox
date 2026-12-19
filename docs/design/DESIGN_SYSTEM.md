@@ -114,3 +114,27 @@ Not drawn yet and needed: drag-over state, empty playlist, fetch loading and err
 - Respect `prefers-reduced-motion`: no animation is required by this design.
 - Minimum hit area 28px high in dense rows (rows are 43px).
 - Keep body text 13px or larger; 11px is for mono meta labels only.
+
+## Alternative surface: menu-bar popup
+
+Reference: `mockups/06-menubar-popup` (1000x760 canvas; only the popup and the tray icon are Jukebox, the Finder menu bar and wallpaper are mock context).
+
+A small popover opened from a tray icon in the macOS menu bar. It is a **quick view and drop target** for the current playlist, not a replacement for the full window: reviewing matches and watching a long sort need the room of the full window. Whether Jukebox ships as a window, a menu-bar app, or both is an open product decision.
+
+- **Tray icon.** 26x20 `--ink` rounded square (5px radius), a `--paper` ring with an `--accent` center dot. Use a proper template image for the real menu bar.
+- **Popover.** 388px wide, `--paper` background, 12px radius (the one rounded box, to sit with the OS), 16px padding, 12px vertical gap, a 14px caret pointing at the tray icon. It is allowed one soft OS-style shadow (`0 18px 50px rgba(0,0,0,.45)`); everything inside still follows the hard-shadow rule.
+- **Contents, top to bottom:** wordmark (26px) with small LOCAL ONLY stamp (26px) and "never downloads audio"; link field + FETCH (ink); playlist name (19/900) with `131 / 200 on disk` and a 6px progress bar; tabs `All`, `Missing`, `Check` with counts; list; `+ N more in the full window`; drop strip (50px high); full-width Sort button with a 4px accent shadow; footer row with `Open full window ↗` (underlined mono link) and the destination folder.
+- **Rows.** 43px, three parts: mono number (28px wide), two-line name (13/700 title, 11 muted artist), and a status on the right: accent check box (on disk), `CHECK` badge on an `--accent-tint` row (needs a look), or a `Where to buy ▾` pill (missing). The pill opens a small menu of stores instead of showing sticker chips, because there is no room for them. Show about 5 rows and a "more in the full window" line; do not make the popover scroll.
+- **Handing off to the full window.** Matching review, the sorting log and the done screen open the full window (or show only a progress bar and a "Done, open folder" line in the popover). Not designed yet: popover during sort, popover after drop, popover empty/start state, popover error states.
+
+## App icon
+
+Files are in `icon/`. The chosen direction is **B, record on a coral tile**: an `--accent` tile, an `--ink` record with three faint grooves (#2E2A24, a slightly lighter ink so grooves show), a `--paper` label with an `--ink` center hole, and a hard `--paper` offset copy of the record behind it. The offset follows the same no-blur hard-shadow rule as the buttons. It has the strongest silhouette of the three explored, so it holds at 16px.
+
+- **Construction.** 1024 canvas. macOS style: an 824px rounded square (radius 185) centered, 100px transparent margin. Use `icon.svg` / `icon-1024.png`. `AppIcon.iconset/` is a ready set of PNGs; on a Mac run `iconutil -c icns AppIcon.iconset` to make the `.icns`.
+- **Full-bleed variant** (`icon-fullbleed.svg`, `icon-1024-fullbleed.png`): square, no margin, no rounding, for platforms or tools that apply their own mask (Windows, Linux, Android-style, some packagers).
+- **Menu-bar icon** (`tray-template.svg`, `trayTemplate.png` 18px, `trayTemplate@2x.png` 36px): monochrome black ring with a center dot on transparent. It is a *template image*: the OS recolors it for light and dark menu bars and the pressed state. The `Template` suffix follows Electron's convention; rename or re-export for other stacks. It is a simplified record, not a scaled-down copy of the app icon.
+- **Colors used:** `--accent`, `--paper`, `--ink`, plus #2E2A24 for grooves only.
+- **Do not:** add a gradient or glossy highlight, put the wordmark in the icon, add a soft shadow, or add more grooves or detail. macOS adds its own drop shadow.
+- **Later option, A:** a Fraunces italic "J" with an accent offset shadow on an ink tile (`icon/later/`). It matches the wordmark but thins out at 16px and fades on dark docks, so it is not the launch icon. It could suit a larger brand moment such as a website, an about screen or a splash.
+- **Also explored, C:** a record rising out of a paper sleeve (`icon/concepts/`). Most literal, but too busy at small sizes. `concepts/comparison-sheet.png` shows all three on light and dark.

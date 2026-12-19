@@ -443,3 +443,8 @@ def test_saved_playlists_are_copied_once_and_the_originals_kept(tmp_path):
     (old / "current").write_text("later")
     assert (server.data_dir(old, tmp_path / "home") / "current").read_text() == "first"
     assert (old / "current").exists()
+
+
+def test_app_icon_is_served(start):
+    status, body, headers = call(start(), "GET", "/icon.svg")
+    assert status == 200 and b"<svg" in body and headers["Content-Type"] == "image/svg+xml"

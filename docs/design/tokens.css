@@ -41,6 +41,8 @@
   --sidebar-w: 240px;
   --main-pad: 28px 36px 20px 36px;
   --row-h: 43px;           /* dense track row */
+  --popup-w: 388px;        /* menu-bar popover width (alternative surface) */
+  --radius-popover: 12px;  /* only the popover container is rounded */
   --gap-s: 6px;
   --gap-m: 14px;
   --gap-l: 22px;

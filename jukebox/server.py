@@ -28,7 +28,7 @@ LOOKUP_EVERY = 3.0  # 20 iTunes lookups a minute
 LOOKUP_BACKOFF = 60.0
 PAGE = Path(__file__).parent / "static" / "index.html"
 FONTS = {f"/fonts/{p.name}": p for p in PAGE.parent.glob("fonts/*.woff2")}
-CSP = ("default-src 'self'; img-src https:; script-src 'unsafe-inline'; "
+CSP = ("default-src 'self'; img-src 'self' https:; script-src 'unsafe-inline'; "
        "style-src 'unsafe-inline'; frame-ancestors 'none'")
 
 
@@ -324,7 +324,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         self.handle_request({**dict.fromkeys(FONTS, self.font),
-                             "/": self.page, "/login": self.log_in, "/callback": self.callback,
+                             "/": self.page, "/icon.svg": self.icon, "/login": self.log_in, "/callback": self.callback,
                              "/api/playlist": self.get_playlist})
 
     def do_POST(self):
@@ -339,6 +339,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def font(self):
         self.reply(200, FONTS[urlsplit(self.path).path].read_bytes(), "font/woff2")
+
+    def icon(self):
+        self.reply(200, PAGE.with_name("icon.svg").read_bytes(), "image/svg+xml")
 
     def log_in(self):
         client_id = self.query.get("client_id", "").strip()
