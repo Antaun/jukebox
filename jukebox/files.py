@@ -80,10 +80,15 @@ def file_track(src: Path, track: Track, folder: Path, width: int = 2) -> Path | 
         except Exception:
             shutil.copyfile(src, part)  # a half-written tag can damage the copy
         try:
-            # shortcut: needs hard links (not exFAT); revisit if the folder can be moved.
             os.link(part, dest)  # unlike rename, refuses to overwrite
         except FileExistsError:
             return None
+        except OSError:  # no hard links here (exFAT, many network shares)
+            # shortcut: another program creating this exact name between these two lines
+            # would be overwritten; renamex_np would close that, but needs ctypes.
+            if dest.exists():
+                return None
+            part.rename(dest)
     finally:
         part.unlink(missing_ok=True)
     return dest

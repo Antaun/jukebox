@@ -1,3 +1,4 @@
+import errno
 import os
 import pathlib
 import struct
@@ -146,3 +147,20 @@ def test_leftover_part_linked_to_a_finished_file_cannot_truncate_it(tmp_path):
     src.write_bytes(b"newer")
     file_track(src, Track(1, "S", "A", "", None), folder)
     assert (folder / "kept").read_bytes() == b"audio"
+
+
+def test_files_without_hard_links_and_still_never_overwrites(tmp_path, monkeypatch):
+    def no_links(*args):
+        raise OSError(errno.ENOTSUP, "no hard links")
+
+    monkeypatch.setattr(os, "link", no_links)
+    source = tmp_path / "in.mp3"
+    source.write_bytes(b"new")
+    track, folder = Track(1, "Song", "Band", "", None), tmp_path / "out"
+    dest = file_track(source, track, folder)
+    assert dest.read_bytes() == b"new"
+    assert [p.name for p in folder.iterdir()] == [dest.name]  # no part file left
+
+    dest.write_bytes(b"old")
+    assert file_track(source, track, folder) is None
+    assert dest.read_bytes() == b"old"
