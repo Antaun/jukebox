@@ -1,8 +1,27 @@
 # Jukebox
 
-Paste a Spotify playlist link, see where to buy each song, and drop in the audio files
-you already own. Copies are named, tagged and sorted into a folder that matches the
-playlist. It runs on your computer only and never downloads audio.
+**Turn a Spotify playlist into a tidy folder of the music you own.**
+
+Paste a playlist link, see where to buy each song, and drop in your audio files. Jukebox
+matches them to the playlist, then copies them, named, tagged and in order, into their own
+folder. It runs on your Mac and never downloads audio.
+
+![Matching dropped files to playlist tracks](docs/screenshots/review.png)
+
+![A playlist with store links and progress](docs/screenshots/playlist.png)
+
+*Screenshots use a made-up sample playlist.*
+
+## How it works
+
+- **Python standard library** web server and a single HTML page. The app itself needs one
+  library, `mutagen`, for audio tags. The desktop build adds `pywebview` and `PyInstaller`.
+- **Spotify sign-in with PKCE**, so there is no client secret to store.
+- **Careful matching:** file tags or names are compared with each track, and anything
+  uncertain waits for you to accept it.
+- **Safe copying:** originals are left alone and existing files are never overwritten.
+- **Local only:** the server listens on `127.0.0.1` and rejects requests from other websites.
+- **No database or accounts:** one person uses it on one computer, so small files are enough.
 
 ## What you need
 - Python 3.11+.
