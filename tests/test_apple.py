@@ -1,4 +1,5 @@
 import subprocess
+import sys
 
 import pytest
 
@@ -28,6 +29,7 @@ function fakeMusic() {
 """
 
 
+@pytest.mark.skipif(sys.platform != "darwin", reason="runs the script with macOS osascript")
 def test_reads_playlists_and_songs(monkeypatch):
     script = apple._SCRIPT.replace('Application("Music")', "fakeMusic()")
     assert script != apple._SCRIPT  # never fall through to the real app

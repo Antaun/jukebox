@@ -570,3 +570,29 @@ def test_looked_up_cover_art_is_saved_and_kept_on_reload(start, monkeypatch):
     assert art() == "https://art/a.jpg"
     post(app, "/api/apple", {"id": pid})
     assert art() == "https://art/a.jpg"
+
+
+def test_page_answers_while_a_file_is_copied_and_a_failed_copy_stays_waiting(
+        start, tmp_path, monkeypatch):
+    save_state(tmp_path)
+    app = start()
+    uid = upload(app, "Band%20-%20Song.mp3")[1]["upload_id"]
+    copying, release = threading.Event(), threading.Event()
+
+    def slow_then_full(*args):
+        copying.set()
+        release.wait(10)
+        raise OSError(errno.ENOSPC, "full")
+
+    monkeypatch.setattr(server.files, "file_track", slow_then_full)
+    replies = []
+    worker = threading.Thread(target=lambda: replies.append(sort(app, uid)))
+    worker.start()
+    try:
+        assert copying.wait(5)
+        assert call(app, "GET", "/api/playlist")[0] == 200  # would time out behind the lock
+    finally:
+        release.set()
+        worker.join(10)
+    assert replies[0][0] == 500 and "disk is full" in replies[0][1]["error"]
+    assert [p["upload_id"] for p in call(app, "GET", "/api/playlist")[1]["pending"]] == [uid]

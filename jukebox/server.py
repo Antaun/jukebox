@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import traceback
 import unicodedata
 import uuid
 import webbrowser
@@ -79,6 +80,15 @@ def _confidence(kind: str, title: str, artist: str, track: Track) -> int:
     return min(high, max(low, round(alike * 100)))
 
 
+def _explain(error: Exception) -> str:
+    code = getattr(error, "errno", None)
+    if code == errno.ENOSPC:
+        return "The disk is full. Free some space and try again."
+    if code in (errno.EACCES, errno.EPERM, errno.EROFS):
+        return "Jukebox is not allowed to write there. Check the music folder's permissions."
+    return f"Something went wrong ({type(error).__name__}). Try again."
+
+
 class Fail(Exception):
     def __init__(self, status: int, message: str):
         self.status, self.message = status, message
@@ -97,6 +107,7 @@ class App(ThreadingHTTPServer):
         self.uploads.mkdir(parents=True, exist_ok=True)
         self.lock = threading.Lock()
         self.auth_lock = threading.Lock()
+        self.filing = threading.Lock()  # one copy at a time
         self.token = self.client_id = self.login = None
         # Dropped files waiting for Sort:
         # upload_id -> {pid, position, title, artist, status, confidence, name, path}
@@ -369,9 +380,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.unread -= len(chunk)
             self.send_json({"error": fail.message}, fail.status)
         except Exception as error:
-            print(f"{url.path}: {type(error).__name__}")
-            self.send_json({"error": "Something went wrong. Check the disk has space and "
-                                     "the music folder can be written to."}, 500)
+            print(url.path)
+            traceback.print_exc()
+            self.send_json({"error": _explain(error)}, 500)
 
     def do_GET(self):
         self.handle_request({**dict.fromkeys(FONTS, self.font),
@@ -636,15 +647,24 @@ class Handler(BaseHTTPRequestHandler):
         """Copy, name and tag one accepted file. The page calls this once per file."""
         uid = self.read_json().get("upload_id")
         app = self.server
-        with app.lock:
-            pending = self.waiting(uid)
-            state = app.state_for(pending["pid"])
-            if pending["status"] != "matched" or not state:
-                raise Fail(409, "Accept a song for that file first.")
-            result = app.file(state, pending["position"], pending["path"])
-            row = next(r for r in state["tracks"] if r["position"] == pending["position"])
-            name = files.filed_name(_track(row), app.music_dir / state["folder"], _width(state))
-            del app.pending[uid]
+        with app.filing:  # not app.lock: a big copy must not freeze the page
+            with app.lock:
+                pending = self.waiting(uid)
+                state = app.state_for(pending["pid"])
+                if pending["status"] != "matched" or not state:
+                    raise Fail(409, "Accept a song for that file first.")
+                del app.pending[uid]  # claimed: nothing can change or remove it mid-copy
+            position = pending["position"]
+            try:
+                result = app.file(state, position, pending["path"])
+                row = next(r for r in state["tracks"] if r["position"] == position)
+                name = files.filed_name(_track(row), app.music_dir / state["folder"], _width(state))
+            except BaseException:
+                with app.lock:  # still waiting, so Sort can be pressed again
+                    app.pending[uid] = pending
+                    if latest := app.state_for(pending["pid"]):
+                        app.move_pending(pending["pid"], latest["tracks"])
+                raise
             pending["path"].unlink(missing_ok=True)
         self.send_json({"result": result, "file": name})
 
