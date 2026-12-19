@@ -74,3 +74,7 @@ sign in, paste a playlist link and drop files onto the page. Check the matches, 
 
     .venv/bin/pip install pytest
     .venv/bin/python -m pytest
+
+## License
+
+[MIT](LICENSE)
