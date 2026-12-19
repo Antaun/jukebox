@@ -230,8 +230,19 @@ class App(ThreadingHTTPServer):
         self.current = state
         self.move_pending(pid, rows)
 
+    def only_once(self, state: dict, row: dict) -> bool:
+        """Then its file can be told by artist and title, wherever the song has moved to."""
+        def key(r):
+            return files.safe_name(r["artist"]).casefold(), files.safe_name(r["title"]).casefold()
+
+        return sum(key(other) == key(row) for other in state["tracks"]) == 1
+
+    def filed(self, state: dict, row: dict) -> str | None:
+        return files.filed_name(_track(row), self.music_dir / state["folder"], _width(state),
+                                self.only_once(state, row))
+
     def in_folder(self, state: dict, row: dict) -> bool:
-        return files.is_filed(_track(row), self.music_dir / state["folder"], _width(state))
+        return self.filed(state, row) is not None
 
     def ready(self, pid: str) -> set[int]:
         """Positions that already have a file waiting for Sort."""
@@ -255,8 +266,7 @@ class App(ThreadingHTTPServer):
                   "playlists": self.playlists(),
                   "youtube": bool(self.youtube_key)}  # the key itself never reaches the page
         if state:
-            folder, width = self.music_dir / state["folder"], _width(state)
-            rows = [{**row, "file": files.filed_name(_track(row), folder, width),
+            rows = [{**row, "file": self.filed(state, row),
                      "in_folder": self.in_folder(state, row),
                      "bandcamp": store.bandcamp_url(_track(row)),
                      "beatport": store.beatport_url(_track(row)),
@@ -276,7 +286,8 @@ class App(ThreadingHTTPServer):
 
     def file(self, state: dict, position: int, path: Path) -> str:
         row = next(t for t in state["tracks"] if t["position"] == position)
-        dest = files.file_track(path, _track(row), self.music_dir / state["folder"], _width(state))
+        dest = files.file_track(path, _track(row), self.music_dir / state["folder"], _width(state),
+                                self.only_once(state, row))
         return "filed" if dest else "already"
 
     def match(self, state: dict, path: Path, name: str) -> dict:
@@ -658,7 +669,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 result = app.file(state, position, pending["path"])
                 row = next(r for r in state["tracks"] if r["position"] == position)
-                name = files.filed_name(_track(row), app.music_dir / state["folder"], _width(state))
+                name = app.filed(state, row)
             except BaseException:
                 with app.lock:  # still waiting, so Sort can be pressed again
                     app.pending[uid] = pending

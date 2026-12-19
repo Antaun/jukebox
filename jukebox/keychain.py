@@ -26,9 +26,11 @@ def load() -> tuple[str, str] | None:
 
 def save(client_id: str, token: str) -> None:
     if not (_SAFE.fullmatch(client_id) and _SAFE.fullmatch(token)):
+        print("Keychain: Spotify sign-in not saved, it has unexpected characters")
         return  # it goes into a command below
     # Sent on stdin, so the token never shows in the process list.
-    _security("-i", stdin=f"add-generic-password -U -s {SERVICE} -a spotify -w {client_id}:{token}\n")
+    if _security("-i", stdin=f"add-generic-password -U -s {SERVICE} -a spotify -w {client_id}:{token}\n") is None:
+        print("Keychain: Spotify sign-in not saved")
 
 
 def delete() -> None:
@@ -40,8 +42,10 @@ def load_key() -> str | None:
 
 
 def save_key(key: str) -> None:
-    if _SAFE.fullmatch(key):
-        _security("-i", stdin=f"add-generic-password -U -s {SERVICE} -a youtube -w {key}\n")
+    if not _SAFE.fullmatch(key):
+        print("Keychain: YouTube key not saved, it has unexpected characters")
+    elif _security("-i", stdin=f"add-generic-password -U -s {SERVICE} -a youtube -w {key}\n") is None:
+        print("Keychain: YouTube key not saved")
 
 
 def delete_key() -> None:

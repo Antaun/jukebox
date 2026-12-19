@@ -53,21 +53,33 @@ def _track_name(track: Track, width: int) -> str:
     return f"{track.position:0{width}d} - {safe_name(track.artist)} - {safe_name(track.title)}"
 
 
-def filed_name(track: Track, folder: Path, width: int = 2) -> str | None:
+def filed_name(track: Track, folder: Path, width: int = 2, moved: bool = False) -> str | None:
+    """The song's file in the folder. `moved` also accepts one numbered for an earlier position."""
     name = _track_name(track, width)
-    return next((name + suffix for suffix in sorted(AUDIO_SUFFIXES)
-                 if (folder / (name + suffix)).is_file()), None)
+    found = next((name + suffix for suffix in sorted(AUDIO_SUFFIXES)
+                  if (folder / (name + suffix)).is_file()), None)
+    if found or not moved:
+        return found
+    types = "|".join(re.escape(suffix) for suffix in AUDIO_SUFFIXES)
+    pattern = re.compile(
+        r"\d+" + re.escape(name[name.index(" - "):]) + f"(?:{types})", re.IGNORECASE)
+    try:  # shortcut: lists the folder once per missing song; index it if playlists reach thousands
+        names = sorted(os.listdir(folder))
+    except OSError:
+        return None
+    return next((n for n in names if pattern.fullmatch(n)), None)
 
 
-def is_filed(track: Track, folder: Path, width: int = 2) -> bool:
-    return filed_name(track, folder, width) is not None
+def is_filed(track: Track, folder: Path, width: int = 2, moved: bool = False) -> bool:
+    return filed_name(track, folder, width, moved) is not None
 
 
-def file_track(src: Path, track: Track, folder: Path, width: int = 2) -> Path | None:
+def file_track(src: Path, track: Track, folder: Path, width: int = 2,
+               moved: bool = False) -> Path | None:
     name = _track_name(track, width)
     dest = folder / (name + src.suffix.lower())
     folder.mkdir(parents=True, exist_ok=True)
-    if is_filed(track, folder, width):
+    if is_filed(track, folder, width, moved):
         return None
     # Hidden and not a final name, so a copy cut short is never taken for a filed song.
     part = folder / f".{name}.part{src.suffix.lower()}"  # mutagen needs the real suffix
