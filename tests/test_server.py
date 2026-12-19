@@ -30,8 +30,10 @@ def no_network(monkeypatch):
 def start(tmp_path):
     running = []
 
-    def start():
+    def start(fresh=False):
         app = server.make_server(tmp_path / "data", tmp_path / "music", 0)
+        if not fresh:  # as if the saved playlist had been clicked in the sidebar
+            app.current = app.load_state(PID)
         threading.Thread(target=app.serve_forever, daemon=True).start()
         running.append(app)
         return app
@@ -59,7 +61,6 @@ def save_state(tmp_path, tracks=(TRACK,)):
     state = {"id": PID, "name": "Mix", "folder": "Mix", "skipped": 0,
              "tracks": [asdict(t) for t in tracks]}
     (data / f"{PID}.json").write_text(json.dumps(state))
-    (data / "current").write_text(PID)
 
 
 def upload(app, name, body=b"not really audio"):
@@ -363,14 +364,19 @@ def test_old_python_gets_a_plain_message(monkeypatch):
         runpy.run_path(jukebox.__file__)
 
 
-def test_close_clears_the_screen_and_stays_cleared_after_restart(start, tmp_path):
+def test_close_clears_the_screen_and_keeps_the_saved_playlist(start, tmp_path):
     save_state(tmp_path)
     app = start()
     assert call(app, "POST", "/api/close")[0] == 403  # needs the app's header
     status, view, _ = post(app, "/api/close", {})
     assert status == 200 and view["playlist"] is None
     assert (tmp_path / "data" / f"{PID}.json").exists()  # saved playlist is kept
-    assert call(start(), "GET", "/api/playlist")[1]["playlist"] is None
+
+
+def test_every_launch_starts_on_the_home_screen(start, tmp_path):
+    save_state(tmp_path)
+    view = call(start(fresh=True), "GET", "/api/playlist")[1]
+    assert view["playlist"] is None and [p["name"] for p in view["playlists"]] == ["Mix"]
 
 
 def test_saved_playlists_are_listed_and_can_be_reopened(start, tmp_path):

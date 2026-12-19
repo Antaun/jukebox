@@ -99,7 +99,7 @@ class App(ThreadingHTTPServer):
         # Dropped files waiting for Sort:
         # upload_id -> {pid, position, title, artist, status, confidence, name, path}
         self.pending = {}
-        self.current = self.load_state(self._read_current())
+        self.current = None  # every launch starts on the home screen
         threading.Thread(target=self._look_up, daemon=True).start()
 
     def server_close(self):
@@ -150,12 +150,6 @@ class App(ThreadingHTTPServer):
             return spotify.fetch_playlist(self.token, pid)
 
     # Saved playlists. Callers hold self.lock.
-
-    def _read_current(self) -> str | None:
-        try:
-            return (self.data_dir / "current").read_text().strip()
-        except OSError:
-            return None
 
     def load_state(self, pid: str | None) -> dict | None:
         if not pid or not re.fullmatch(r"[A-Za-z0-9]{22}", pid):
@@ -211,7 +205,6 @@ class App(ThreadingHTTPServer):
         state = {"id": pid, "name": name, "skipped": skipped, "tracks": rows, "width": width,
                  "folder": old.get("folder") or self.folder_for(pid, name)}
         self.save_state(state)
-        (self.data_dir / "current").write_text(pid)
         self.current = state
         self.move_pending(pid, rows)
 
@@ -483,7 +476,6 @@ class Handler(BaseHTTPRequestHandler):
         """Back to the start screen. Saved playlists and copied files stay."""
         app = self.server
         with app.lock:
-            (app.data_dir / "current").unlink(missing_ok=True)
             app.current = None
             view = app.view()
         self.send_json(view)
@@ -495,7 +487,6 @@ class Handler(BaseHTTPRequestHandler):
             state = app.load_state(pid) if isinstance(pid, str) else None
             if not state:
                 raise Fail(404, "That playlist is no longer saved. Load its link again.")
-            (app.data_dir / "current").write_text(pid)
             app.current = state
             view = app.view()
         self.send_json(view)
