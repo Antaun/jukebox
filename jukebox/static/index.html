@@ -498,7 +498,11 @@ function render(next) {
   renderList(state.playlists, playlist && playlist.id);
   clearTimeout(timer);
   // Keep polling while store links are still arriving.
-  if (!sorting && playlist && playlist.tracks.some(t => !("itunes" in t))) timer = setTimeout(refresh, 3000);
+  // The desktop app signs in through the browser, so watch for it to finish.
+  if (location.hash === "#signing-in" && state.signed_in) { history.replaceState(null, "", "/"); say(""); }
+  const waiting = location.hash === "#signing-in";
+  if (!sorting && (waiting || playlist && playlist.tracks.some(t => !("itunes" in t))))
+    timer = setTimeout(refresh, 3000);
   draw();
 }
 
@@ -836,7 +840,8 @@ addEventListener("drop", e => {
   else dropped(e.dataTransfer);
 });
 
-say({"#bad-client": "That client ID does not look right. Copy it from your Spotify developer app.",
+say({"#signing-in": "Finish signing in in your browser, then come back here.",
+     "#bad-client": "That client ID does not look right. Copy it from your Spotify developer app.",
      "#signin-failed": "Spotify sign-in did not finish. Check the client ID and redirect URI, then try again."}[location.hash] || "");
 refresh();
 </script>

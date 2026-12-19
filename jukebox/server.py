@@ -51,6 +51,20 @@ def _folder_key(name: str) -> str:
     return unicodedata.normalize("NFD", name).casefold()
 
 
+MUSIC = Path.home() / "Music" / "Jukebox"
+
+
+def data_dir(old: Path = PAGE.parents[2] / "data", home: Path | None = None) -> Path:
+    """Saved playlists live outside the project, so the app and the launcher share them."""
+    new = (home or Path.home()) / "Library" / "Application Support" / "Jukebox"
+    if old.is_dir() and not new.exists():  # first run after the move: copy, keep the original
+        temp = new.with_name("Jukebox.tmp")
+        shutil.rmtree(temp, ignore_errors=True)
+        shutil.copytree(old, temp, ignore=shutil.ignore_patterns("uploads"))
+        temp.rename(new)
+    return new
+
+
 def open_folder(path: Path) -> None:
     subprocess.run(["open", str(path)], check=True)
 
@@ -69,6 +83,8 @@ class Fail(Exception):
 
 
 class App(ThreadingHTTPServer):
+    open_browser = None  # set by the desktop window, so sign-in happens in the real browser
+
     def __init__(self, data_dir: Path, music_dir: Path, port: int):
         self.stopped = threading.Event()  # server_close needs it if the port is busy
         super().__init__(("127.0.0.1", port), Handler)  # first: a second copy stops here
@@ -332,7 +348,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.redirect("/#bad-client")
         state, verifier = secrets.token_urlsafe(24), secrets.token_urlsafe(64)
         self.server.login = (client_id, state, verifier)
-        self.redirect(spotify.auth_url(client_id, state, verifier))
+        url = spotify.auth_url(client_id, state, verifier)
+        if not self.server.open_browser:
+            return self.redirect(url)
+        self.server.open_browser(url)
+        self.redirect("/#signing-in")
+
+    def signed_in_page(self, message: str):
+        self.reply(200, f"<!doctype html><title>Jukebox</title><p>{message}</p>".encode(),
+                   "text/html; charset=utf-8")
 
     def callback(self):
         login = self.server.login
@@ -344,7 +368,12 @@ class Handler(BaseHTTPRequestHandler):
         try:
             self.server.token = spotify.exchange_code(client_id, self.query["code"], verifier)
         except (OSError, KeyError, ValueError):
+            if self.server.open_browser:
+                return self.signed_in_page("Spotify sign-in did not finish. "
+                                           "Go back to Jukebox and try again.")
             return self.redirect("/#signin-failed")
+        if self.server.open_browser:
+            return self.signed_in_page("Signed in. You can close this tab and go back to Jukebox.")
         self.redirect("/")
 
     def get_playlist(self):
@@ -520,8 +549,7 @@ def make_server(data_dir: Path, music_dir: Path, port: int = 8765) -> ThreadingH
 
 def main() -> None:
     try:
-        app = make_server(Path(__file__).parent.parent / "data",
-                          Path.home() / "Music" / "Jukebox")
+        app = make_server(data_dir(), MUSIC)
     except OSError as error:
         if error.errno != errno.EADDRINUSE:
             raise

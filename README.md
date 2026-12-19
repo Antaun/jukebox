@@ -19,6 +19,14 @@ From this folder:
     python3 -m venv .venv
     .venv/bin/pip install -r requirements.txt
 
+## Desktop app
+
+    ./build_app.sh
+
+Then drag `dist/Jukebox.app` into Applications. It opens in its own window, and Spotify sign-in
+happens in your browser. Build it again after changing the code. Saved playlists live in
+`~/Library/Application Support/Jukebox`. Close any other running copy before opening it.
+
 ## Run
 
 Double-click **Jukebox.command** in this folder. It sets itself up the first time, opens the

@@ -343,6 +343,7 @@ def test_busy_port_is_a_plain_message(monkeypatch):
         raise OSError(errno.EADDRINUSE, "Address already in use")
 
     monkeypatch.setattr(server, "make_server", busy)
+    monkeypatch.setattr(server, "data_dir", lambda: None)  # never touch the real one
     with pytest.raises(SystemExit) as stop:
         server.main()
     assert str(stop.value) == "Already running, or port 8765 is busy."
@@ -417,3 +418,28 @@ def test_open_folder_opens_only_the_playlist_folder(start, tmp_path, monkeypatch
     add_and_sort(app, "Band%20-%20Song.mp3")
     assert post(app, "/api/open-folder", {"path": "/etc"})[0] == 200
     assert opened == [tmp_path / "music" / "Mix"]
+
+
+def test_desktop_sign_in_goes_through_the_browser(start, monkeypatch):
+    app, opened = start(), []
+    app.open_browser = opened.append
+    monkeypatch.setattr(spotify, "exchange_code", lambda *a: "token")
+    headers = call(app, "GET", "/login?client_id=abc123")[2]
+    assert headers["Location"] == "/#signing-in"
+    assert opened[0].startswith("https://accounts.spotify.com/")
+    state = parse_qs(urlsplit(opened[0]).query)["state"][0]
+    status, body, _ = call(app, "GET", f"/callback?code=c&state={state}")
+    assert status == 200 and b"go back to Jukebox" in body
+    assert call(app, "GET", "/api/playlist")[1]["signed_in"]
+
+
+def test_saved_playlists_are_copied_once_and_the_originals_kept(tmp_path):
+    old = tmp_path / "data"
+    (old / "uploads").mkdir(parents=True)
+    (old / "current").write_text("first")
+    (tmp_path / "home/Library/Application Support").mkdir(parents=True)
+    new = server.data_dir(old, tmp_path / "home")
+    assert (new / "current").read_text() == "first" and not (new / "uploads").exists()
+    (old / "current").write_text("later")
+    assert (server.data_dir(old, tmp_path / "home") / "current").read_text() == "first"
+    assert (old / "current").exists()
